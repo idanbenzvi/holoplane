@@ -3,11 +3,12 @@ import { useFrame } from '@react-three/fiber';
 import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import { Color, Object3D, Vector3, type InstancedMesh } from 'three';
 import { COLOR } from '../../lib/health.ts';
-import { isAsync, type TopoLink } from '../../lib/topology.ts';
-import { morph, place, type Slot } from './layout.ts';
+import { flow, morph, place, slotNow } from './layout.ts';
 
-/** Right-angle route between two nodes, with the length of each leg. */
-function route(a: Slot, b: Slot, spread: number) {
+/** Right-angle route between two drawn things (nodes or blocks), with the length of each leg. */
+function route(from: string, to: string, spread: number) {
+  const a = slotNow(from), b = slotNow(to);
+  if (!a || !b) return { pts: [new Vector3(), new Vector3()], legs: [0], total: 0 };
   const [ax, ay, az] = place(a, spread), [bx, by, bz] = place(b, spread);
   const mz = (az + bz) / 2, my = (ay + by) / 2, lift = 0.08;
   const pts = [[ax, ay, az], [ax, ay, mz], [ax, my, mz], [bx, my, mz], [bx, by, mz], [bx, by, bz]].map(([x, y, z]) => new Vector3(x, y + lift, z));
@@ -15,43 +16,55 @@ function route(a: Slot, b: Slot, spread: number) {
   return { pts, legs, total: legs.reduce((x, y) => x + y, 0) };
 }
 
-export interface LinkState {
-  link: TopoLink;
+/** One drawn line: every link between the same two drawn ends, sync and async apart. */
+export interface WireState {
+  id: string;
+  from: string;
+  to: string;
+  async: boolean;
+  /** links inside, more than one when a fold bundles them */
+  count: number;
   lit: boolean;
   dim: boolean;
-  /** both ends abnormal */
+  /** some link inside has both ends abnormal */
   hot: boolean;
   crit: boolean;
 }
 
-interface LineRef { geometry: { setPositions(p: number[]): void }; computeLineDistances(): void }
+interface LineRef { geometry: { setPositions(p: number[]): void }; computeLineDistances(): void; material: { opacity: number } }
 
-interface WireProps { link: TopoLink; a: Slot; b: Slot; lit: boolean; dim: boolean; hot: boolean; crit: boolean; incident: boolean }
-
-const Wire = memo(function Wire({ link, a, b, lit, dim, hot, crit, incident }: WireProps) {
+const STEEL = '#55657a';
+const Wire = memo(function Wire({ from, to, async, count, lit, dim, hot, crit, incident }: Omit<WireState, 'id'> & { incident: boolean }) {
   const ref = useRef<LineRef>(null);
-  const drawn = useRef(-1);
-  const initial = useMemo(() => route(a, b, morph.spread).pts, [a, b]);
-  useFrame(() => {
-    if (!ref.current || Math.abs(drawn.current - morph.spread) < 0.001) return;
-    drawn.current = morph.spread;
-    ref.current.geometry.setPositions(route(a, b, morph.spread).pts.flatMap((v) => [v.x, v.y, v.z]));
-    ref.current.computeLineDistances();
+  const drawn = useRef({ spread: -1, version: -1 });
+  const shown = useRef(0);
+  const initial = useMemo(() => route(from, to, morph.spread).pts, [from, to]);
+  const color = hot ? COLOR[crit ? 'crit' : 'warn'] : lit ? '#eef3f8' : STEEL;
+  const opacity = dim ? 0.04 : lit || hot ? 0.95 : incident ? 0.12 : 0.36;
+
+  useFrame((_, dt) => {
+    const line = ref.current;
+    if (!line) return;
+    shown.current = Math.min(1, shown.current + dt * 3);
+    line.material.opacity = opacity * shown.current;
+    const d = drawn.current;
+    if (Math.abs(d.spread - morph.spread) < 0.001 && d.version === flow.version) return;
+    Object.assign(d, { spread: morph.spread, version: flow.version });
+    line.geometry.setPositions(route(from, to, morph.spread).pts.flatMap((v) => [v.x, v.y, v.z]));
+    line.computeLineDistances();
   });
 
-  const color = hot ? COLOR[crit ? 'crit' : 'warn'] : lit ? '#dff3ff' : '#4d73a8';
-  const opacity = dim ? 0.04 : lit || hot ? 0.95 : incident ? 0.12 : 0.34;
   return (
     <Line
       ref={ref as never}
       points={initial}
       color={color}
-      lineWidth={lit || hot ? 1.8 : 1}
-      dashed={isAsync(link)}
+      lineWidth={(lit || hot ? 1.8 : 1) * (count > 1 ? 1.6 : 1)}
+      dashed={async}
       dashSize={0.28}
       gapSize={0.18}
       transparent
-      opacity={opacity}
+      opacity={0}
       depthWrite={false}
     />
   );
@@ -60,32 +73,32 @@ const Wire = memo(function Wire({ link, a, b, lit, dim, hot, crit, incident }: W
 const PER_LINK = 2;
 
 /** Packets, all in one instanced mesh. Everywhere in structure mode; only lit or abnormal paths in incident mode. */
-function Packets({ states, slot, incident }: { states: LinkState[]; slot: Map<string, Slot>; incident: boolean }) {
+function Packets({ wires, incident }: { wires: WireState[]; incident: boolean }) {
   const mesh = useRef<InstancedMesh>(null);
   const dummy = useMemo(() => new Object3D(), []);
   const still = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
-  // routes are rebuilt only when the layout moves, not every frame
-  const routes = useRef<{ spread: number; states: LinkState[]; list: ReturnType<typeof route>[] }>({ spread: -1, states: [], list: [] });
+  // routes are rebuilt only when something moved, not every frame
+  const routes = useRef<{ spread: number; version: number; wires: WireState[]; list: ReturnType<typeof route>[] }>({ spread: -1, version: -1, wires: [], list: [] });
 
   useLayoutEffect(() => {
     const c = new Color();
-    states.forEach(({ hot, crit }, i) => {
-      c.set(hot ? COLOR[crit ? 'crit' : 'warn'] : '#8fe9ff');
+    // traffic is not a health claim: only trouble gets a state colour
+    wires.forEach(({ hot, crit }, i) => {
+      c.set(hot ? COLOR[crit ? 'crit' : 'warn'] : '#c9d4e0');
       for (let k = 0; k < PER_LINK; k++) mesh.current?.setColorAt(i * PER_LINK + k, c);
     });
     if (mesh.current?.instanceColor) mesh.current.instanceColor.needsUpdate = true;
-  }, [states]);
+  }, [wires]);
 
   useFrame(({ clock }) => {
     const m = mesh.current;
     if (!m) return;
     const cache = routes.current;
-    if (cache.states !== states || Math.abs(cache.spread - morph.spread) > 0.001) {
-      cache.states = states;
-      cache.spread = morph.spread;
-      cache.list = states.map(({ link }) => route(slot.get(link.from)!, slot.get(link.to)!, morph.spread));
+    if (cache.wires !== wires || Math.abs(cache.spread - morph.spread) > 0.001 || cache.version !== flow.version) {
+      Object.assign(cache, { wires, spread: morph.spread, version: flow.version });
+      cache.list = wires.map((w) => route(w.from, w.to, morph.spread));
     }
-    states.forEach(({ lit, dim, hot }, i) => {
+    wires.forEach(({ lit, dim, hot }, i) => {
       const visible = !dim && (!incident || lit || hot);
       const { pts, legs, total } = cache.list[i];
       for (let k = 0; k < PER_LINK; k++) {
@@ -106,30 +119,18 @@ function Packets({ states, slot, incident }: { states: LinkState[]; slot: Map<st
   });
 
   return (
-    <instancedMesh ref={mesh} args={[undefined, undefined, states.length * PER_LINK]} frustumCulled={false} raycast={() => null}>
+    <instancedMesh key={wires.length} ref={mesh} args={[undefined, undefined, Math.max(1, wires.length * PER_LINK)]} frustumCulled={false} raycast={() => null}>
       <boxGeometry args={[0.11, 0.11, 0.11]} />
       <meshBasicMaterial toneMapped={false} />
     </instancedMesh>
   );
 }
 
-export function Links({ states, slot, incident }: { states: LinkState[]; slot: Map<string, Slot>; incident: boolean }) {
+export function Links({ wires, incident }: { wires: WireState[]; incident: boolean }) {
   return (
     <>
-      {states.map(({ link, lit, dim, hot, crit }) => (
-        <Wire
-          key={`${link.from}>${link.to}`}
-          link={link}
-          a={slot.get(link.from)!}
-          b={slot.get(link.to)!}
-          lit={lit}
-          dim={dim}
-          hot={hot}
-          crit={crit}
-          incident={incident}
-        />
-      ))}
-      <Packets states={states} slot={slot} incident={incident} />
+      {wires.map(({ id, ...w }) => <Wire key={id} {...w} incident={incident} />)}
+      <Packets wires={wires} incident={incident} />
     </>
   );
 }

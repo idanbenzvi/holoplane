@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { COLOR, ICON, SYMPTOM, clockText, isAbnormal, type HealthMap } from '../../lib/health.ts';
 import { LAYERS, nameOf, type Topology } from '../../lib/topology.ts';
+import type { GroupBy, View } from '../../lib/view.ts';
 import type { Mode } from './TopBar.tsx';
 
 interface Props {
@@ -8,18 +9,26 @@ interface Props {
   mode: Mode;
   health: HealthMap;
   roots: { id: string; affected: number; uncertain: boolean }[];
+  view: View;
+  /** groups folded by hand, and how many groups there are */
+  folded: number;
+  groups: number;
   hidden: Set<number>;
   selected: string | null;
   onLayer: (l: number) => void;
   onSelect: (id: string) => void;
+  onRegroup: (by: GroupBy) => void;
+  onFoldAll: (all: boolean) => void;
+  onIncidentOnly: (on: boolean) => void;
 }
 
-export function LeftPanel({ topo, mode, health, roots, hidden, selected, onLayer, onSelect }: Props) {
+export function LeftPanel({ topo, mode, health, roots, view, folded, groups, hidden, selected, onLayer, onSelect, onRegroup, onFoldAll, onIncidentOnly }: Props) {
   const rootIds = new Set(roots.map((r) => r.id));
   const effects = topo.nodes
     .filter((n) => isAbnormal(health.get(n.id)) && !rootIds.has(n.id))
     .sort((a, b) => (health.get(a.id)!.since ?? 0) - (health.get(b.id)!.since ?? 0));
   const dark = topo.nodes.filter((n) => health.get(n.id)?.level === 'unknown');
+  const alone = view.incidentOnly && selected && rootIds.has(selected) ? selected : null;
 
   const row = (id: string, note: string) => {
     const h = health.get(id)!;
@@ -48,44 +57,77 @@ export function LeftPanel({ topo, mode, health, roots, hidden, selected, onLayer
   };
 
   return (
-    <aside className="glass left">
-      {mode === 'structure' ? (
-        <>
-          <h2>Layers</h2>
-          {[3, 2, 1, 0].map((l) => (
-            <button key={l} className={`row ${hidden.has(l) ? 'row-muted' : ''}`} aria-pressed={!hidden.has(l)} onClick={() => onLayer(l)}>
-              <span className={`glyph glyph-${LAYERS[l].kind}`} />
-              <span>{LAYERS[l].name}<small>{LAYERS[l].hint}</small></span>
-            </button>
-          ))}
-          <h2>Links</h2>
-          <p className="legend"><i className="solid" /> synchronous call</p>
-          <p className="legend"><i className="dashed" /> through Kafka</p>
-          <h2>State</h2>
-          {(['ok', 'warn', 'crit', 'unknown'] as const).map((lv) => (
-            <p key={lv} className="legend">
-              <b className="dot" style={{ background: COLOR[lv] }} />
-              {{ ok: 'no alert firing', warn: 'warning alert', crit: 'critical alert or k8s failure', unknown: 'no data' }[lv]}
-            </p>
-          ))}
-        </>
-      ) : (
-        <>
-          <h2>Possible origins</h2>
-          {!roots.length && <p className="quiet">No alert firing.</p>}
-          <AnimatePresence>
-            {roots.map((r) => row(r.id, ` · ${r.affected} affected${r.uncertain ? ' · data missing upstream' : ''}`))}
-          </AnimatePresence>
-          {effects.length > 0 && <h2>Effects</h2>}
-          <AnimatePresence>{effects.map((n) => row(n.id, ''))}</AnimatePresence>
-          {dark.length > 0 && (
-            <>
-              <h2>No data</h2>
-              {dark.map((n) => row(n.id, ''))}
-            </>
-          )}
-        </>
-      )}
+    <aside className="plate left deploy" style={{ '--delay': '90ms' } as React.CSSProperties}>
+      <div className="plate-scroll">
+        <h2>View</h2>
+        <div className="field">
+          <span>Group by</span>
+          <div className="seg seg-small" role="group" aria-label="Group by">
+            {(['domain', 'owner'] as const).map((by) => (
+              <button key={by} aria-pressed={view.by === by} onClick={() => onRegroup(by)}>
+                {view.by === by && <motion.span layoutId="group-pill" className="seg-pill" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
+                <span>{by === 'domain' ? 'Domain' : 'Team'}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="field">
+          <span>Folded <em className="num">{folded}/{groups}</em></span>
+          <div className="btn-pair">
+            <button className="btn btn-small" disabled={folded === groups} onClick={() => onFoldAll(true)}>Fold all</button>
+            <button className="btn btn-small" disabled={folded === 0} onClick={() => onFoldAll(false)}>Unfold all</button>
+          </div>
+        </div>
+        <button className="field switch" role="switch" aria-checked={view.incidentOnly} onClick={() => onIncidentOnly(!view.incidentOnly)}>
+          <span>
+            Incident only
+            <small>{!view.incidentOnly ? 'Show everything' : alone ? `Only ${nameOf(topo, alone)} and what it affects` : roots.length ? `Every incident (${roots.length})` : 'No incident right now'}</small>
+          </span>
+          <i aria-hidden="true"><u /></i>
+        </button>
+
+        {mode === 'structure' ? (
+          <>
+            <h2>Layers</h2>
+            {[3, 2, 1, 0].map((l) => (
+              <button key={l} className={`row ${hidden.has(l) ? 'row-muted' : ''}`} aria-pressed={!hidden.has(l)} onClick={() => onLayer(l)}>
+                <span className={`glyph glyph-${LAYERS[l].kind}`} />
+                <span>{LAYERS[l].name}<small>{hidden.has(l) ? 'muted' : LAYERS[l].hint}</small></span>
+              </button>
+            ))}
+            <h2>Key</h2>
+            <p className="legend"><i className="solid" /> synchronous call</p>
+            <p className="legend"><i className="dashed" /> through Kafka</p>
+            <p className="legend"><i className="block-key" /> folded group</p>
+            {(['ok', 'warn', 'crit', 'unknown'] as const).map((lv) => (
+              <p key={lv} className="legend">
+                <b className="dot" style={{ background: COLOR[lv] }} />
+                {{ ok: 'no alert firing', warn: 'warning alert', crit: 'critical alert or k8s failure', unknown: 'no data' }[lv]}
+              </p>
+            ))}
+          </>
+        ) : (
+          <>
+            <h2>Possible origins <em className="num">{roots.length}</em></h2>
+            {!roots.length && <p className="quiet">No alert firing.</p>}
+            {view.incidentOnly && roots.length > 1 && <p className="quiet hint-line">Select one to show its incident alone.</p>}
+            <AnimatePresence>
+              {roots.map((r) => row(r.id, ` · ${r.affected} affected${r.uncertain ? ' · data missing upstream' : ''}`))}
+            </AnimatePresence>
+            {effects.length > 0 && <h2>Effects <em className="num">{effects.length}</em></h2>}
+            <AnimatePresence>{effects.map((n) => row(n.id, ''))}</AnimatePresence>
+            {dark.length > 0 && (
+              <>
+                <h2>No data <em className="num">{dark.length}</em></h2>
+                {dark.map((n) => row(n.id, ''))}
+              </>
+            )}
+          </>
+        )}
+        <p className="keys">
+          <kbd>m</kbd> mode <kbd>g</kbd> group <kbd>i</kbd> incident <kbd>/</kbd> find <kbd>shift</kbd> drag to pan
+        </p>
+      </div>
     </aside>
   );
 }

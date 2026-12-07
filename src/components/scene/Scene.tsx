@@ -1,19 +1,25 @@
 import { Grid } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
 import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import { isAbnormal, type HealthMap } from '../../lib/health.ts';
-import { reach, type Topology } from '../../lib/topology.ts';
-import { Links, type LinkState } from './Links.tsx';
-import { Node } from './Nodes.tsx';
+import { LAYERS, nameOf, nodeById, reach, type Topology } from '../../lib/topology.ts';
+import type { GroupBy, Projection } from '../../lib/view.ts';
+import { Block, Reticle, blockFoot } from './Blocks.tsx';
+import { Links, type WireState } from './Links.tsx';
+import { Node, SHAPES } from './Nodes.tsx';
 import { Plates } from './Plates.tsx';
-import { Rig, type View } from './Rig.tsx';
-import { drag, layout, morph } from './layout.ts';
+import { Rig, type Frame, type Shot } from './Rig.tsx';
+import { aim, drag, layout, morph } from './layout.ts';
 
 interface Props {
   topo: Topology;
   incident: boolean;
   health: HealthMap;
+  by: GroupBy;
+  /** groups folded by hand: they narrow to their blocks */
+  folded: Set<string>;
+  view: Projection;
   /** origins of the current trouble: always named */
   roots: Set<string>;
   /** node id → latest deploy or migration */
@@ -21,18 +27,21 @@ interface Props {
   selected: string | null;
   hovered: string | null;
   hidden: Set<number>;
-  view: View;
+  shot: Shot;
   insets: [number, number];
   onSelect: (id: string | null) => void;
   onHover: (id: string | null) => void;
+  onFold: (group: string) => void;
 }
 
-export function Scene({ topo, incident, health, roots, changes, selected, hovered, hidden, view, insets, onSelect, onHover }: Props) {
+export function Scene({ topo, incident, health, by, folded, view, roots, changes, selected, hovered, hidden, shot, insets, onSelect, onHover, onFold }: Props) {
   // <Html> labels mounted before the canvas connects its events are lost, so wait for it
   const [ready, setReady] = useState(false);
   const [close, setClose] = useState(false);
-  const lay = useMemo(() => layout(topo), [topo]);
-  const slot = lay.slots;
+  const foldKey = [...folded].sort().join('|');
+  const lay = useMemo(() => layout(topo, by, folded), [topo, by, foldKey]);
+  useLayoutEffect(() => aim(lay), [lay]);
+
   const family = useMemo(
     () => (selected ? new Set([selected, ...reach(topo, selected, 'causes'), ...reach(topo, selected, 'effects')]) : null),
     [topo, selected],
@@ -41,22 +50,46 @@ export function Scene({ topo, incident, health, roots, changes, selected, hovere
     () => new Set(selected ? topo.links.flatMap((l) => (l.from === selected ? [l.to] : l.to === selected ? [l.from] : [])) : []),
     [topo, selected],
   );
-  const muted = (id: string) => !incident && hidden.has(slot.get(id)!.l);
+  const layerOf = (id: string) => lay.slots.get(id)!.l;
+  const muted = (id: string) => !incident && hidden.has(layerOf(id));
   const dim = (id: string) => muted(id) || (family !== null && !family.has(id));
-  const states = useMemo<LinkState[]>(
+  const blockDim = (members: string[], id: string) => muted(id) || (family !== null && !members.some((m) => family.has(m)));
+
+  const wires = useMemo<WireState[]>(
     () =>
-      topo.links.map((link) => {
-        const hot = isAbnormal(health.get(link.from)) && isAbnormal(health.get(link.to));
+      view.bundles.map((b) => {
+        const hot = b.links.filter((l) => isAbnormal(health.get(l.from)) && isAbnormal(health.get(l.to)));
+        const lit = family !== null && b.links.some((l) => family.has(l.from) && family.has(l.to));
         return {
-          link,
-          lit: family !== null && family.has(link.from) && family.has(link.to),
-          dim: dim(link.from) || dim(link.to),
-          hot,
-          crit: hot && (health.get(link.from)!.level === 'crit' || health.get(link.to)!.level === 'crit'),
+          id: b.id,
+          from: b.from,
+          to: b.to,
+          async: b.async,
+          count: b.links.length,
+          lit,
+          dim: muted(b.from) || muted(b.to) || (family !== null && !lit),
+          hot: hot.length > 0,
+          crit: hot.some((l) => health.get(l.from)!.level === 'crit' || health.get(l.to)!.level === 'crit'),
         };
       }),
-    [topo, family, hidden, incident, health],
+    [view, family, hidden, incident, health, lay],
   );
+
+  // the incident view frames what it shows
+  const frame = useMemo<Frame>(() => {
+    if (!view.focus) return null;
+    const xs = [...view.drawnAs.values()].filter((d): d is string => !!d && !d.startsWith('@')).map((id) => lay.slots.get(id)!.x);
+    if (!xs.length) return null;
+    const [lo, hi] = [Math.min(...xs), Math.max(...xs)];
+    return { cx: (lo + hi) / 2, width: Math.max(12, hi - lo + 3) };
+  }, [view, lay]);
+
+  const pick = selected ? view.drawnAs.get(selected) : null;
+  const foot = useMemo<[number, number]>(() => {
+    if (!pick) return [1, 1];
+    const b = view.blocks.find((x) => x.id === pick);
+    return b ? blockFoot(LAYERS[b.layer].kind, b.members.length) : SHAPES[nodeById(topo, pick).kind].foot;
+  }, [pick, view, topo]);
 
   return (
     <Canvas
@@ -66,14 +99,14 @@ export function Scene({ topo, incident, health, roots, changes, selected, hovere
       onCreated={() => { morph.spread = morph.rise = incident ? 1 : 0; setReady(true); }}
       onPointerMissed={(e) => { if (e.type === 'click' && drag.moved < 5) onSelect(null); }}
     >
-      <color attach="background" args={['#060a12']} />
-      <fog attach="fog" args={['#060a12', 75, 125]} />
+      <color attach="background" args={['#07090d']} />
+      <fog attach="fog" args={['#07090d', 75, 125]} />
       <ambientLight intensity={0.7} />
-      <directionalLight position={[8, 20, 12]} intensity={1.6} color="#cfe6ff" />
-      <Rig incident={incident} view={view} insets={insets} lay={lay} onClose={setClose} />
-      <Grid position={[0, -0.8, 0]} args={[60, 60]} cellSize={1} sectionSize={5} cellColor="#0f1d33" sectionColor="#1a3052" fadeDistance={130} fadeStrength={2} infiniteGrid />
-      {ready && <Plates lay={lay} hidden={hidden} />}
-      <Links states={states} slot={slot} incident={incident} />
+      <directionalLight position={[8, 20, 12]} intensity={1.6} color="#e6eef8" />
+      <Rig incident={incident} shot={shot} frame={frame} insets={insets} onClose={setClose} />
+      <Grid position={[0, -0.8, 0]} args={[60, 60]} cellSize={1} sectionSize={5} cellColor="#10161f" sectionColor="#1d2733" fadeDistance={130} fadeStrength={2} infiniteGrid />
+      {ready && <Plates lay={lay} hidden={hidden} folded={folded} autoFolded={view.autoFolded} onFold={onFold} />}
+      <Links wires={wires} incident={incident} />
       {ready &&
         topo.nodes.map((n) => {
           const h = health.get(n.id)!;
@@ -81,11 +114,11 @@ export function Scene({ topo, incident, health, roots, changes, selected, hovere
             <Node
               key={n.id}
               node={n}
-              slot={slot.get(n.id)!}
               level={h.level}
               deviation={Math.round(h.deviation * 50) / 50}
               symptom={h.symptom}
               change={changes.get(n.id) ?? null}
+              present={view.drawnAs.get(n.id) === n.id}
               dim={dim(n.id)}
               focus={n.id === selected || n.id === hovered}
               tagged={neighbours.has(n.id)}
@@ -95,6 +128,26 @@ export function Scene({ topo, incident, health, roots, changes, selected, hovere
             />
           );
         })}
+      {ready &&
+        view.blocks.map((b) => (
+          <Block
+            key={b.id}
+            id={b.id}
+            group={b.group}
+            kind={LAYERS[b.layer].kind}
+            count={b.members.length}
+            level={b.level}
+            deviation={Math.round(b.deviation * 50) / 50}
+            symptom={b.symptom}
+            origins={b.origins.map((o) => nameOf(topo, o)).join(', ')}
+            abnormal={b.abnormal}
+            dark={b.dark}
+            dim={blockDim(b.members, b.id)}
+            openable={!view.autoFolded.has(b.group)}
+            onOpen={onFold}
+          />
+        ))}
+      {ready && pick && <Reticle key={pick} id={pick} foot={foot} />}
       <EffectComposer>
         <Bloom mipmapBlur intensity={0.75} luminanceThreshold={0.38} luminanceSmoothing={0.2} />
         <Vignette offset={0.25} darkness={0.55} />

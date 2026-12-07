@@ -4,6 +4,7 @@ import { layout } from '../src/components/scene/layout.ts';
 import { demoSnapshot, demoTopology, FAULTS } from '../src/lib/demo.ts';
 import { assess, assessNode, isAbnormal, origins } from '../src/lib/health.ts';
 import { parseTopology, reach } from '../src/lib/topology.ts';
+import { groupNames, groupOf, NO_OWNER, project } from '../src/lib/view.ts';
 
 // the file the viewer loads is valid and matches the generator
 const topo = parseTopology(JSON.parse(readFileSync(new URL('../public/demo/topology.json', import.meta.url), 'utf8')));
@@ -72,16 +73,50 @@ const bad = (id) => isAbnormal(h20.get(id));
 const explained = new Set(origins(topo, h20).flatMap((o) => [o.id, ...reach(topo, o.id, 'effects', bad)]));
 for (const id of topo.nodes.map((n) => n.id).filter(bad)) assert(explained.has(id), `${name(id)} has no path from an origin`);
 
-// layout: no two nodes share a spot in either mode, even in a crowded cell
+// views: grouping, folding and the incident view never hide trouble
+const byName = (n) => topo.nodes.find((x) => x.name === n).id;
+const teams = groupNames(topo, 'owner');
+assert(teams.length >= 8 && teams.at(-1) === NO_OWNER, 'teams cut across domains, unowned last');
+assert(topo.nodes.some((n) => groupOf(n, 'owner') !== groupNames(topo, 'owner')[topo.domains.indexOf(n.domain)]));
+const roots20 = origins(topo, h20).map((o) => o.id);
+const view = (over = {}) => ({ by: 'domain', folded: { domain: [], owner: [] }, incidentOnly: false, ...over });
+const named = (p, id) => p.drawnAs.get(id) === id || p.blocks.some((b) => b.origins.includes(id));
+
+const ledger = byName('ledger-db');
+const alone = project(topo, view({ incidentOnly: true }), h20, roots20, [ledger], null);
+assert.equal(alone.focus.size, 13, 'ledger-db and the 12 it affects');
+for (const id of alone.focus) assert.equal(alone.drawnAs.get(id), id, `${name(id)} is in the incident but not drawn`);
+assert.deepEqual(alone.outside.map(name), ['etl-worker'], 'the other incident is counted, not dropped');
+assert(roots20.every((id) => named(alone, id)), 'every origin stays named');
+assert.equal(project(topo, view({ incidentOnly: true }), h20, roots20, [ledger], byName('cdn')).drawnAs.get(byName('cdn')), byName('cdn'), 'the selection is always drawn');
+assert.deepEqual(project(topo, view({ incidentOnly: true }), h20, roots20, roots20, null).outside, [], 'every incident shows everything abnormal');
+
+for (const by of ['domain', 'owner']) {
+  const all = project(topo, view({ by, folded: { domain: topo.domains, owner: teams } }), h20, roots20, roots20, null);
+  assert(roots20.every((id) => named(all, id)), `folding by ${by} hides an origin`);
+  for (const id of topo.nodes.map((n) => n.id).filter(bad)) {
+    const b = all.blocks.find((x) => x.members.includes(id));
+    assert(b && (b.level === 'warn' || b.level === 'crit'), `${name(id)} is abnormal but its block is not`);
+  }
+  for (const b of all.blocks) if (b.dark && !b.abnormal) assert.equal(b.level, 'unknown', 'a block with no data never claims health');
+  assert(all.bundles.every((x) => x.from !== x.to));
+  const drawnLinks = topo.links.filter((l) => all.drawnAs.get(l.from) !== all.drawnAs.get(l.to)).length;
+  assert.equal(all.bundles.reduce((n, x) => n + x.links.length, 0), drawnLinks, 'every link between blocks is in a bundle');
+}
+
+// layout: no two drawn things share a spot in either mode, even in a crowded cell or with groups folded
 const crowded = {
   ...topo,
   nodes: [...topo.nodes, ...Array.from({ length: 12 }, (_, i) => ({ id: `t:extra-${i}`, name: `extra-${i}`, kind: 'service', domain: topo.domains[1] }))],
 };
-for (const t of [topo, crowded]) {
-  const lay = layout(t);
+for (const [t, by, narrow] of [[topo, 'domain', []], [crowded, 'domain', []], [topo, 'owner', []], [topo, 'owner', teams.slice(0, 4)], [topo, 'domain', ['Billing']]]) {
+  const lay = layout(t, by, new Set(narrow));
+  const folded = (id) => id.startsWith('@') ? narrow.includes(id.slice(1).split('/')[0]) : narrow.includes(groupOf(t.nodes.find((n) => n.id === id), by));
+  // drawn: nodes of open groups, blocks of folded ones
+  const drawn = [...lay.slots].filter(([id]) => (id.startsWith('@') ? folded(id) : !folded(id)));
   for (const mode of ['floorZ', 'bandZ']) {
-    const spots = new Set([...lay.slots.values()].map((s) => `${mode === 'floorZ' ? s.l : ''}:${s.x.toFixed(2)}:${s[mode].toFixed(2)}`));
-    assert.equal(spots.size, t.nodes.length, `overlapping nodes (${mode})`);
+    const spots = new Set(drawn.map(([, s]) => `${mode === 'floorZ' ? s.l : ''}:${s.x.toFixed(2)}:${s[mode].toFixed(2)}`));
+    assert.equal(spots.size, drawn.length, `overlapping nodes (${by}, ${narrow.length} folded, ${mode})`);
   }
 }
-console.log('model ok:', topo.nodes.length, 'nodes,', topo.links.length, 'links; origins at 14:20:', origins(topo, h20).map((o) => `${name(o.id)} (${o.affected} affected)`).join(', '));
+console.log('model ok:', topo.nodes.length, 'nodes,', topo.links.length, 'links,', teams.length, 'teams; origins at 14:20:', origins(topo, h20).map((o) => `${name(o.id)} (${o.affected} affected)`).join(', '));

@@ -17,7 +17,7 @@ the same health rules the real service will use. Discovery, the service, MCP and
 
 | Source | Good for | Misses |
 |---|---|---|
-| k8s (read-only) | deployments, versions, config | who talks to whom |
+| k8s (read-only) | deployments, versions, config, owning team (workload label) | who talks to whom |
 | Kafka admin API / Kafka UI | topics, partitions, consumer groups, lag | who produces |
 | Source code and config (graphify first) | producers, intent, tech stack | what really runs |
 | Metrics, logs, traces (Grafana, Coralogix) | what happens | rare or uninstrumented paths |
@@ -83,6 +83,26 @@ pods; per consumer group its lag; and recent deploys, migrations and config chan
 - Shape is kind, colour plus icon is state, dashed lines go through Kafka.
 - Missing data shows as unknown, never green.
 - Zoomed out, only origins, the selection and its neighbours are named; other abnormal nodes show an icon.
+- The chassis (panels, plates, normal links and traffic) is steel and white. Cyan, amber, rose and grey appear only
+  for state, and hazard stripes only for critical. A deploy or a drift is never drawn in a state colour.
+- The selection is marked by corner brackets that close in on it. The radar (ReactBits) shows while the file loads.
+
+## Views
+
+A view sits on top of the topology file and never changes it (`src/lib/view.ts`). The address keeps it, so a link
+opens the same view.
+
+- **Group by** domain or team. Domain is the default map. Team comes from the `owner` field, which discovery fills
+  from the workloads' team label in k8s; nodes without one (topics, stores, external services) can fall back to
+  CODEOWNERS or form a "no owner" group. Switching regroups with an animated reflow.
+- **Fold** a group by clicking its title: it becomes one block per layer and narrows, so a map of hundreds stays
+  legible. A block shows its member count and its worst member: worst state (no data outranks ok, so a block never
+  claims health it cannot see) and greatest distance from normal. It names any origin inside it. Links between
+  blocks are bundled. Selecting something inside a folded group unfolds it.
+- **Incident only** shows each origin, everything it affects, and any node with no data upstream of it. Selecting an
+  origin narrows the view to its incident; otherwise every incident shows. Groups the incident does not touch fold
+  into blocks for context, and the top bar counts alerts outside the incident. The camera frames what is shown.
+- Not built: a person's position overrides, saved named views.
 
 ## Notifications
 
@@ -100,7 +120,7 @@ pods; per consumer group its lag; and recent deploys, migrations and config chan
 
 1. Topology file schema (done: validated JSON, namespaced ids)
 2. Discovery skill on one domain
-3. Viewer on real metrics (health rules done, fed by a simulation)
+3. Viewer on real metrics (health rules and views done, fed by a simulation)
 4. MCP server
 5. Notifications
 

@@ -17,7 +17,7 @@
       "name": "users-db",
       "kind": "store",
       "domain": "Identity",
-      "owner": "team-identity",
+      "owner": "identity",
       "tech": [
         "pg"
       ]
@@ -27,7 +27,7 @@
       "name": "session-cache",
       "kind": "store",
       "domain": "Identity",
-      "owner": "team-identity",
+      "owner": "platform",
       "tech": [
         "redis"
       ]
@@ -37,7 +37,7 @@
       "name": "audit-store",
       "kind": "store",
       "domain": "Identity",
-      "owner": "team-identity",
+      "owner": "messaging",
       "tech": [
         "s3"
       ]
@@ -47,7 +47,7 @@
       "name": "consent-db",
       "kind": "store",
       "domain": "Identity",
-      "owner": "team-identity",
+      "owner": "identity",
       "tech": [
         "pg"
       ]
@@ -57,7 +57,7 @@
       "name": "keys-vault",
       "kind": "store",
       "domain": "Identity",
-      "owner": "team-identity",
+      "owner": "platform",
       "tech": [
         "pg"
       ]
@@ -67,7 +67,7 @@
       "name": "ledger-db",
       "kind": "store",
       "domain": "Billing",
-      "owner": "team-billing",
+      "owner": "payments",
       "tech": [
         "pg"
       ]
@@ -77,7 +77,7 @@
       "name": "invoice-store",
       "kind": "store",
       "domain": "Billing",
-      "owner": "team-billing",
+      "owner": "invoicing",
       "tech": [
         "s3"
       ]
@@ -87,7 +87,7 @@
       "name": "rates-cache",
       "kind": "store",
       "domain": "Billing",
-      "owner": "team-billing",
+      "owner": "platform",
       "tech": [
         "redis"
       ]
@@ -97,7 +97,7 @@
       "name": "tax-db",
       "kind": "store",
       "domain": "Billing",
-      "owner": "team-billing",
+      "owner": "invoicing",
       "tech": [
         "pg"
       ]
@@ -107,7 +107,7 @@
       "name": "payouts-db",
       "kind": "store",
       "domain": "Billing",
-      "owner": "team-billing",
+      "owner": "payments",
       "tech": [
         "pg"
       ]
@@ -117,7 +117,7 @@
       "name": "orders-db",
       "kind": "store",
       "domain": "Fulfilment",
-      "owner": "team-fulfilment",
+      "owner": "logistics",
       "tech": [
         "pg"
       ]
@@ -127,7 +127,7 @@
       "name": "stock-db",
       "kind": "store",
       "domain": "Fulfilment",
-      "owner": "team-fulfilment",
+      "owner": "logistics",
       "tech": [
         "pg"
       ]
@@ -137,7 +137,7 @@
       "name": "carrier-cache",
       "kind": "store",
       "domain": "Fulfilment",
-      "owner": "team-fulfilment",
+      "owner": "platform",
       "tech": [
         "redis"
       ]
@@ -147,7 +147,7 @@
       "name": "returns-db",
       "kind": "store",
       "domain": "Fulfilment",
-      "owner": "team-fulfilment",
+      "owner": "logistics",
       "tech": [
         "pg"
       ]
@@ -157,7 +157,7 @@
       "name": "route-store",
       "kind": "store",
       "domain": "Fulfilment",
-      "owner": "team-fulfilment",
+      "owner": "logistics",
       "tech": [
         "s3"
       ]
@@ -167,7 +167,7 @@
       "name": "product-db",
       "kind": "store",
       "domain": "Catalog",
-      "owner": "team-catalog",
+      "owner": "catalog",
       "tech": [
         "pg"
       ]
@@ -177,7 +177,7 @@
       "name": "search-index",
       "kind": "store",
       "domain": "Catalog",
-      "owner": "team-catalog",
+      "owner": "search",
       "tech": [
         "es"
       ]
@@ -187,7 +187,7 @@
       "name": "media-store",
       "kind": "store",
       "domain": "Catalog",
-      "owner": "team-catalog",
+      "owner": "catalog",
       "tech": [
         "s3"
       ]
@@ -197,7 +197,7 @@
       "name": "price-cache",
       "kind": "store",
       "domain": "Catalog",
-      "owner": "team-catalog",
+      "owner": "platform",
       "tech": [
         "redis"
       ]
@@ -207,7 +207,7 @@
       "name": "reviews-db",
       "kind": "store",
       "domain": "Catalog",
-      "owner": "team-catalog",
+      "owner": "catalog",
       "tech": [
         "pg"
       ]
@@ -217,7 +217,7 @@
       "name": "tickets-db",
       "kind": "store",
       "domain": "Support",
-      "owner": "team-support",
+      "owner": "support",
       "tech": [
         "pg"
       ]
@@ -227,7 +227,7 @@
       "name": "kb-index",
       "kind": "store",
       "domain": "Support",
-      "owner": "team-support",
+      "owner": "support",
       "tech": [
         "es"
       ]
@@ -237,7 +237,7 @@
       "name": "chat-store",
       "kind": "store",
       "domain": "Support",
-      "owner": "team-support",
+      "owner": "support",
       "tech": [
         "s3"
       ]
@@ -247,7 +247,7 @@
       "name": "crm-db",
       "kind": "store",
       "domain": "Support",
-      "owner": "team-support",
+      "owner": "support",
       "tech": [
         "pg"
       ]
@@ -257,7 +257,7 @@
       "name": "attachments",
       "kind": "store",
       "domain": "Support",
-      "owner": "team-support",
+      "owner": "support",
       "tech": [
         "s3"
       ]
@@ -267,7 +267,7 @@
       "name": "warehouse",
       "kind": "store",
       "domain": "Analytics",
-      "owner": "team-analytics",
+      "owner": "data",
       "tech": [
         "pg"
       ]
@@ -277,7 +277,7 @@
       "name": "metrics-db",
       "kind": "store",
       "domain": "Analytics",
-      "owner": "team-analytics",
+      "owner": "data",
       "tech": [
         "pg"
       ]
@@ -287,7 +287,6 @@
       "name": "lake",
       "kind": "store",
       "domain": "Analytics",
-      "owner": "team-analytics",
       "tech": [
         "s3"
       ]
@@ -297,7 +296,7 @@
       "name": "feature-store",
       "kind": "store",
       "domain": "Analytics",
-      "owner": "team-analytics",
+      "owner": "data",
       "tech": [
         "s3"
       ]
@@ -307,7 +306,7 @@
       "name": "reports-cache",
       "kind": "store",
       "domain": "Analytics",
-      "owner": "team-analytics",
+      "owner": "platform",
       "tech": [
         "redis"
       ]
@@ -317,210 +316,209 @@
       "name": "auth.events",
       "kind": "topic",
       "domain": "Identity",
-      "owner": "team-identity"
+      "owner": "identity"
     },
     {
       "id": "kafka:main/user.signups",
       "name": "user.signups",
       "kind": "topic",
       "domain": "Identity",
-      "owner": "team-identity"
+      "owner": "identity"
     },
     {
       "id": "kafka:main/audit.log",
       "name": "audit.log",
       "kind": "topic",
       "domain": "Identity",
-      "owner": "team-identity"
+      "owner": "messaging"
     },
     {
       "id": "kafka:main/consent.changes",
       "name": "consent.changes",
       "kind": "topic",
       "domain": "Identity",
-      "owner": "team-identity"
+      "owner": "identity"
     },
     {
       "id": "kafka:main/session.revoked",
       "name": "session.revoked",
       "kind": "topic",
       "domain": "Identity",
-      "owner": "team-identity"
+      "owner": "identity"
     },
     {
       "id": "kafka:main/billing.events",
       "name": "billing.events",
       "kind": "topic",
       "domain": "Billing",
-      "owner": "team-billing"
+      "owner": "payments"
     },
     {
       "id": "kafka:main/payment.requests",
       "name": "payment.requests",
       "kind": "topic",
       "domain": "Billing",
-      "owner": "team-billing"
+      "owner": "payments"
     },
     {
       "id": "kafka:main/invoice.ready",
       "name": "invoice.ready",
       "kind": "topic",
       "domain": "Billing",
-      "owner": "team-billing"
+      "owner": "invoicing"
     },
     {
       "id": "kafka:main/refunds.requested",
       "name": "refunds.requested",
       "kind": "topic",
       "domain": "Billing",
-      "owner": "team-billing"
+      "owner": "payments"
     },
     {
       "id": "kafka:main/tax.calculated",
       "name": "tax.calculated",
       "kind": "topic",
       "domain": "Billing",
-      "owner": "team-billing"
+      "owner": "invoicing"
     },
     {
       "id": "kafka:main/order.placed",
       "name": "order.placed",
       "kind": "topic",
       "domain": "Fulfilment",
-      "owner": "team-fulfilment"
+      "owner": "logistics"
     },
     {
       "id": "kafka:main/stock.changes",
       "name": "stock.changes",
       "kind": "topic",
       "domain": "Fulfilment",
-      "owner": "team-fulfilment"
+      "owner": "logistics"
     },
     {
       "id": "kafka:main/shipment.planned",
       "name": "shipment.planned",
       "kind": "topic",
       "domain": "Fulfilment",
-      "owner": "team-fulfilment"
+      "owner": "logistics"
     },
     {
       "id": "kafka:main/shipment.status",
       "name": "shipment.status",
       "kind": "topic",
       "domain": "Fulfilment",
-      "owner": "team-fulfilment"
+      "owner": "logistics"
     },
     {
       "id": "kafka:main/returns.opened",
       "name": "returns.opened",
       "kind": "topic",
       "domain": "Fulfilment",
-      "owner": "team-fulfilment"
+      "owner": "logistics"
     },
     {
       "id": "kafka:main/catalog.changes",
       "name": "catalog.changes",
       "kind": "topic",
       "domain": "Catalog",
-      "owner": "team-catalog"
+      "owner": "catalog"
     },
     {
       "id": "kafka:main/index.updates",
       "name": "index.updates",
       "kind": "topic",
       "domain": "Catalog",
-      "owner": "team-catalog"
+      "owner": "search"
     },
     {
       "id": "kafka:main/media.uploads",
       "name": "media.uploads",
       "kind": "topic",
       "domain": "Catalog",
-      "owner": "team-catalog"
+      "owner": "catalog"
     },
     {
       "id": "kafka:main/price.changes",
       "name": "price.changes",
       "kind": "topic",
       "domain": "Catalog",
-      "owner": "team-catalog"
+      "owner": "catalog"
     },
     {
       "id": "kafka:main/review.posted",
       "name": "review.posted",
       "kind": "topic",
       "domain": "Catalog",
-      "owner": "team-catalog"
+      "owner": "catalog"
     },
     {
       "id": "kafka:main/ticket.events",
       "name": "ticket.events",
       "kind": "topic",
       "domain": "Support",
-      "owner": "team-support"
+      "owner": "support"
     },
     {
       "id": "kafka:main/chat.messages",
       "name": "chat.messages",
       "kind": "topic",
       "domain": "Support",
-      "owner": "team-support"
+      "owner": "support"
     },
     {
       "id": "kafka:main/email.outbound",
       "name": "email.outbound",
       "kind": "topic",
       "domain": "Support",
-      "owner": "team-support"
+      "owner": "messaging"
     },
     {
       "id": "kafka:main/csat.responses",
       "name": "csat.responses",
       "kind": "topic",
       "domain": "Support",
-      "owner": "team-support"
+      "owner": "support"
     },
     {
       "id": "kafka:main/escalations",
       "name": "escalations",
       "kind": "topic",
       "domain": "Support",
-      "owner": "team-support"
+      "owner": "support"
     },
     {
       "id": "kafka:main/clickstream",
       "name": "clickstream",
       "kind": "topic",
-      "domain": "Analytics",
-      "owner": "team-analytics"
+      "domain": "Analytics"
     },
     {
       "id": "kafka:main/etl.jobs",
       "name": "etl.jobs",
       "kind": "topic",
       "domain": "Analytics",
-      "owner": "team-analytics"
+      "owner": "data"
     },
     {
       "id": "kafka:main/export.requests",
       "name": "export.requests",
       "kind": "topic",
       "domain": "Analytics",
-      "owner": "team-analytics"
+      "owner": "data"
     },
     {
       "id": "kafka:main/model.scores",
       "name": "model.scores",
       "kind": "topic",
       "domain": "Analytics",
-      "owner": "team-analytics"
+      "owner": "data"
     },
     {
       "id": "kafka:main/alerts.raw",
       "name": "alerts.raw",
       "kind": "topic",
       "domain": "Analytics",
-      "owner": "team-analytics"
+      "owner": "data"
     },
     {
       "id": "k8s:prod-eu/identity/auth-svc",
@@ -530,7 +528,7 @@
       "cluster": "prod-eu",
       "namespace": "identity",
       "workload": "deployment",
-      "owner": "team-identity",
+      "owner": "identity",
       "tech": [
         "go"
       ]
@@ -543,7 +541,7 @@
       "cluster": "prod-eu",
       "namespace": "identity",
       "workload": "deployment",
-      "owner": "team-identity",
+      "owner": "identity",
       "tech": [
         "kotlin",
         "spring"
@@ -557,7 +555,7 @@
       "cluster": "prod-eu",
       "namespace": "identity",
       "workload": "deployment",
-      "owner": "team-identity",
+      "owner": "messaging",
       "tech": [
         "node"
       ]
@@ -570,7 +568,7 @@
       "cluster": "prod-eu",
       "namespace": "identity",
       "workload": "deployment",
-      "owner": "team-identity",
+      "owner": "identity",
       "tech": [
         "python"
       ]
@@ -583,7 +581,7 @@
       "cluster": "prod-eu",
       "namespace": "identity",
       "workload": "cronjob",
-      "owner": "team-identity",
+      "owner": "identity",
       "tech": [
         "go"
       ]
@@ -596,7 +594,7 @@
       "cluster": "prod-eu",
       "namespace": "billing",
       "workload": "deployment",
-      "owner": "team-billing",
+      "owner": "payments",
       "tech": [
         "kotlin",
         "spring"
@@ -610,7 +608,7 @@
       "cluster": "prod-eu",
       "namespace": "billing",
       "workload": "deployment",
-      "owner": "team-billing",
+      "owner": "payments",
       "tech": [
         "node"
       ]
@@ -623,7 +621,7 @@
       "cluster": "prod-eu",
       "namespace": "billing",
       "workload": "deployment",
-      "owner": "team-billing",
+      "owner": "invoicing",
       "tech": [
         "python"
       ]
@@ -636,7 +634,7 @@
       "cluster": "prod-eu",
       "namespace": "billing",
       "workload": "deployment",
-      "owner": "team-billing",
+      "owner": "payments",
       "tech": [
         "go"
       ]
@@ -649,7 +647,7 @@
       "cluster": "prod-eu",
       "namespace": "billing",
       "workload": "deployment",
-      "owner": "team-billing",
+      "owner": "invoicing",
       "tech": [
         "kotlin",
         "spring"
@@ -663,7 +661,7 @@
       "cluster": "prod-eu",
       "namespace": "billing",
       "workload": "deployment",
-      "owner": "team-billing",
+      "owner": "payments",
       "tech": [
         "node"
       ]
@@ -676,7 +674,7 @@
       "cluster": "prod-eu",
       "namespace": "billing",
       "workload": "cronjob",
-      "owner": "team-billing",
+      "owner": "invoicing",
       "tech": [
         "python"
       ]
@@ -689,7 +687,7 @@
       "cluster": "prod-eu",
       "namespace": "billing",
       "workload": "deployment",
-      "owner": "team-billing",
+      "owner": "payments",
       "tech": [
         "go"
       ]
@@ -709,7 +707,7 @@
       "cluster": "prod-eu",
       "namespace": "fulfilment",
       "workload": "deployment",
-      "owner": "team-fulfilment",
+      "owner": "logistics",
       "tech": [
         "node"
       ]
@@ -722,7 +720,7 @@
       "cluster": "prod-eu",
       "namespace": "fulfilment",
       "workload": "deployment",
-      "owner": "team-fulfilment",
+      "owner": "logistics",
       "tech": [
         "python"
       ]
@@ -735,7 +733,7 @@
       "cluster": "prod-eu",
       "namespace": "fulfilment",
       "workload": "deployment",
-      "owner": "team-fulfilment",
+      "owner": "logistics",
       "tech": [
         "go"
       ]
@@ -748,7 +746,7 @@
       "cluster": "prod-eu",
       "namespace": "fulfilment",
       "workload": "deployment",
-      "owner": "team-fulfilment",
+      "owner": "logistics",
       "tech": [
         "kotlin",
         "spring"
@@ -762,7 +760,7 @@
       "cluster": "prod-eu",
       "namespace": "fulfilment",
       "workload": "deployment",
-      "owner": "team-fulfilment",
+      "owner": "logistics",
       "tech": [
         "node"
       ]
@@ -775,7 +773,7 @@
       "cluster": "prod-eu",
       "namespace": "catalog",
       "workload": "deployment",
-      "owner": "team-catalog",
+      "owner": "catalog",
       "tech": [
         "python"
       ]
@@ -788,7 +786,7 @@
       "cluster": "prod-eu",
       "namespace": "catalog",
       "workload": "deployment",
-      "owner": "team-catalog",
+      "owner": "search",
       "tech": [
         "go"
       ]
@@ -801,7 +799,7 @@
       "cluster": "prod-eu",
       "namespace": "catalog",
       "workload": "deployment",
-      "owner": "team-catalog",
+      "owner": "catalog",
       "tech": [
         "kotlin",
         "spring"
@@ -815,7 +813,7 @@
       "cluster": "prod-eu",
       "namespace": "catalog",
       "workload": "deployment",
-      "owner": "team-catalog",
+      "owner": "catalog",
       "tech": [
         "node"
       ]
@@ -828,7 +826,7 @@
       "cluster": "prod-eu",
       "namespace": "catalog",
       "workload": "deployment",
-      "owner": "team-catalog",
+      "owner": "catalog",
       "tech": [
         "python"
       ]
@@ -841,7 +839,7 @@
       "cluster": "prod-eu",
       "namespace": "support",
       "workload": "deployment",
-      "owner": "team-support",
+      "owner": "support",
       "tech": [
         "go"
       ]
@@ -854,7 +852,7 @@
       "cluster": "prod-eu",
       "namespace": "support",
       "workload": "deployment",
-      "owner": "team-support",
+      "owner": "support",
       "tech": [
         "kotlin",
         "spring"
@@ -868,7 +866,7 @@
       "cluster": "prod-eu",
       "namespace": "support",
       "workload": "deployment",
-      "owner": "team-support",
+      "owner": "messaging",
       "tech": [
         "node"
       ]
@@ -881,7 +879,6 @@
       "cluster": "prod-eu",
       "namespace": "support",
       "workload": "deployment",
-      "owner": "team-support",
       "tech": [
         "python"
       ]
@@ -894,7 +891,7 @@
       "cluster": "prod-eu",
       "namespace": "support",
       "workload": "deployment",
-      "owner": "team-support",
+      "owner": "support",
       "tech": [
         "go"
       ]
@@ -907,7 +904,7 @@
       "cluster": "prod-eu",
       "namespace": "analytics",
       "workload": "deployment",
-      "owner": "team-analytics",
+      "owner": "data",
       "tech": [
         "kotlin",
         "spring"
@@ -921,7 +918,7 @@
       "cluster": "prod-eu",
       "namespace": "analytics",
       "workload": "deployment",
-      "owner": "team-analytics",
+      "owner": "data",
       "tech": [
         "node"
       ]
@@ -934,7 +931,7 @@
       "cluster": "prod-eu",
       "namespace": "analytics",
       "workload": "deployment",
-      "owner": "team-analytics",
+      "owner": "data",
       "tech": [
         "python"
       ]
@@ -947,7 +944,7 @@
       "cluster": "prod-eu",
       "namespace": "analytics",
       "workload": "deployment",
-      "owner": "team-analytics",
+      "owner": "data",
       "tech": [
         "go"
       ]
@@ -960,7 +957,7 @@
       "cluster": "prod-eu",
       "namespace": "analytics",
       "workload": "deployment",
-      "owner": "team-analytics",
+      "owner": "data",
       "tech": [
         "kotlin",
         "spring"
@@ -974,7 +971,7 @@
       "cluster": "prod-eu",
       "namespace": "identity",
       "workload": "deployment",
-      "owner": "team-identity",
+      "owner": "platform",
       "tech": [
         "node"
       ]
@@ -987,7 +984,7 @@
       "cluster": "prod-eu",
       "namespace": "identity",
       "workload": "deployment",
-      "owner": "team-identity",
+      "owner": "identity",
       "tech": [
         "python"
       ]
@@ -1000,7 +997,7 @@
       "cluster": "prod-eu",
       "namespace": "identity",
       "workload": "deployment",
-      "owner": "team-identity",
+      "owner": "identity",
       "tech": [
         "go"
       ]
@@ -1013,7 +1010,7 @@
       "cluster": "prod-eu",
       "namespace": "identity",
       "workload": "deployment",
-      "owner": "team-identity",
+      "owner": "identity",
       "tech": [
         "kotlin",
         "spring"
@@ -1027,7 +1024,7 @@
       "cluster": "prod-eu",
       "namespace": "identity",
       "workload": "deployment",
-      "owner": "team-identity",
+      "owner": "identity",
       "tech": [
         "node"
       ]
@@ -1040,7 +1037,7 @@
       "cluster": "prod-eu",
       "namespace": "billing",
       "workload": "deployment",
-      "owner": "team-billing",
+      "owner": "payments",
       "tech": [
         "python"
       ]
@@ -1053,7 +1050,7 @@
       "cluster": "prod-eu",
       "namespace": "billing",
       "workload": "deployment",
-      "owner": "team-billing",
+      "owner": "payments",
       "tech": [
         "go"
       ]
@@ -1066,7 +1063,7 @@
       "cluster": "prod-eu",
       "namespace": "billing",
       "workload": "deployment",
-      "owner": "team-billing",
+      "owner": "payments",
       "tech": [
         "kotlin",
         "spring"
@@ -1080,7 +1077,7 @@
       "cluster": "prod-eu",
       "namespace": "billing",
       "workload": "deployment",
-      "owner": "team-billing",
+      "owner": "invoicing",
       "tech": [
         "node"
       ]
@@ -1093,7 +1090,7 @@
       "cluster": "prod-eu",
       "namespace": "billing",
       "workload": "deployment",
-      "owner": "team-billing",
+      "owner": "payments",
       "tech": [
         "python"
       ]
@@ -1106,7 +1103,7 @@
       "cluster": "prod-eu",
       "namespace": "fulfilment",
       "workload": "deployment",
-      "owner": "team-fulfilment",
+      "owner": "logistics",
       "tech": [
         "go"
       ]
@@ -1119,7 +1116,7 @@
       "cluster": "prod-eu",
       "namespace": "fulfilment",
       "workload": "deployment",
-      "owner": "team-fulfilment",
+      "owner": "logistics",
       "tech": [
         "kotlin",
         "spring"
@@ -1133,7 +1130,7 @@
       "cluster": "prod-eu",
       "namespace": "fulfilment",
       "workload": "deployment",
-      "owner": "team-fulfilment",
+      "owner": "logistics",
       "tech": [
         "node"
       ]
@@ -1146,7 +1143,7 @@
       "cluster": "prod-eu",
       "namespace": "fulfilment",
       "workload": "deployment",
-      "owner": "team-fulfilment",
+      "owner": "logistics",
       "tech": [
         "python"
       ]
@@ -1159,7 +1156,7 @@
       "cluster": "prod-eu",
       "namespace": "fulfilment",
       "workload": "deployment",
-      "owner": "team-fulfilment",
+      "owner": "logistics",
       "tech": [
         "go"
       ]
@@ -1172,7 +1169,7 @@
       "cluster": "prod-eu",
       "namespace": "catalog",
       "workload": "deployment",
-      "owner": "team-catalog",
+      "owner": "platform",
       "tech": [
         "kotlin",
         "spring"
@@ -1186,7 +1183,7 @@
       "cluster": "prod-eu",
       "namespace": "catalog",
       "workload": "deployment",
-      "owner": "team-catalog",
+      "owner": "platform",
       "tech": [
         "node"
       ]
@@ -1199,7 +1196,7 @@
       "cluster": "prod-eu",
       "namespace": "catalog",
       "workload": "deployment",
-      "owner": "team-catalog",
+      "owner": "platform",
       "tech": [
         "python"
       ]
@@ -1212,7 +1209,7 @@
       "cluster": "prod-eu",
       "namespace": "catalog",
       "workload": "deployment",
-      "owner": "team-catalog",
+      "owner": "search",
       "tech": [
         "go"
       ]
@@ -1225,7 +1222,7 @@
       "cluster": "prod-eu",
       "namespace": "catalog",
       "workload": "deployment",
-      "owner": "team-catalog",
+      "owner": "catalog",
       "tech": [
         "kotlin",
         "spring"
@@ -1239,7 +1236,7 @@
       "cluster": "prod-eu",
       "namespace": "support",
       "workload": "deployment",
-      "owner": "team-support",
+      "owner": "support",
       "tech": [
         "node"
       ]
@@ -1252,7 +1249,7 @@
       "cluster": "prod-eu",
       "namespace": "support",
       "workload": "deployment",
-      "owner": "team-support",
+      "owner": "support",
       "tech": [
         "python"
       ]
@@ -1265,7 +1262,7 @@
       "cluster": "prod-eu",
       "namespace": "support",
       "workload": "deployment",
-      "owner": "team-support",
+      "owner": "support",
       "tech": [
         "go"
       ]
@@ -1278,7 +1275,7 @@
       "cluster": "prod-eu",
       "namespace": "support",
       "workload": "deployment",
-      "owner": "team-support",
+      "owner": "support",
       "tech": [
         "kotlin",
         "spring"
@@ -1292,7 +1289,6 @@
       "cluster": "prod-eu",
       "namespace": "support",
       "workload": "deployment",
-      "owner": "team-support",
       "tech": [
         "node"
       ]
@@ -1305,7 +1301,7 @@
       "cluster": "prod-eu",
       "namespace": "analytics",
       "workload": "deployment",
-      "owner": "team-analytics",
+      "owner": "platform",
       "tech": [
         "python"
       ]
@@ -1318,7 +1314,7 @@
       "cluster": "prod-eu",
       "namespace": "analytics",
       "workload": "deployment",
-      "owner": "team-analytics",
+      "owner": "data",
       "tech": [
         "go"
       ]
@@ -1331,7 +1327,7 @@
       "cluster": "prod-eu",
       "namespace": "analytics",
       "workload": "deployment",
-      "owner": "team-analytics",
+      "owner": "data",
       "tech": [
         "kotlin",
         "spring"
@@ -1345,7 +1341,7 @@
       "cluster": "prod-eu",
       "namespace": "analytics",
       "workload": "deployment",
-      "owner": "team-analytics",
+      "owner": "data",
       "tech": [
         "node"
       ]
@@ -1358,7 +1354,7 @@
       "cluster": "prod-eu",
       "namespace": "analytics",
       "workload": "deployment",
-      "owner": "team-analytics",
+      "owner": "data",
       "tech": [
         "python"
       ]

@@ -8,7 +8,7 @@ export function Search({ topo, health, onPick, onClose }: { topo: Topology; heal
   const hits = topo.nodes.filter((n) => n.name.includes(q.toLowerCase()) || n.id.includes(q.toLowerCase())).slice(0, 8);
   return (
     <div className="veil" onClick={onClose}>
-      <motion.div className="glass search" initial={{ y: -16, opacity: 0 }} animate={{ y: 0, opacity: 1 }} onClick={(e) => e.stopPropagation()}>
+      <motion.div className="plate search" initial={{ y: -16, opacity: 0 }} animate={{ y: 0, opacity: 1 }} onClick={(e) => e.stopPropagation()}>
         <input
           autoFocus
           placeholder="Service, topic or store"
@@ -22,7 +22,7 @@ export function Search({ topo, health, onPick, onClose }: { topo: Topology; heal
         {hits.map((n) => (
           <button key={n.id} className="link" onClick={() => onPick(n.id)}>
             <span><b style={{ color: COLOR[health.get(n.id)!.level] }}>● </b>{n.name}</span>
-            <small>{n.domain} · {n.kind}</small>
+            <small>{n.domain} · {n.kind}{n.owner ? ` · ${n.owner}` : ""}</small>
           </button>
         ))}
       </motion.div>

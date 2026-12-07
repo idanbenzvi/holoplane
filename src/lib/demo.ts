@@ -77,13 +77,28 @@ function storeScheme(name: string) {
   return 'pg';
 }
 
+// Who owns what, as a k8s team label or CODEOWNERS would say. Teams cut across domains, and some things carry no
+// owner label at all.
+const DOMAIN_TEAM: Record<string, string> = {
+  Identity: 'identity', Billing: 'payments', Fulfilment: 'logistics', Catalog: 'catalog', Support: 'support', Analytics: 'data',
+};
+const TEAMS: Record<string, string> = {
+  platform: 'api-gw cdn web-edge auth-gw collect-gw session-cache rates-cache carrier-cache price-cache reports-cache keys-vault',
+  invoicing: 'invoicer tax-svc dunning-svc billing-portal invoice-store tax-db invoice.ready tax.calculated',
+  search: 'search-indexer search-index search-edge index.updates',
+  messaging: 'mailer notifier email.outbound audit.log audit-store',
+};
+const UNOWNED = new Set(['stripe', 'crm-sync', 'status-page', 'lake', 'clickstream']);
+const ownerOf = (name: string, domain: string) =>
+  UNOWNED.has(name) ? {} : { owner: Object.keys(TEAMS).find((t) => TEAMS[t].split(' ').includes(name)) ?? DOMAIN_TEAM[domain] };
+
 function demoNode(name: string, kind: TopoNode['kind'], domain: string, n: number): TopoNode {
   const namespace = domain.toLowerCase();
   if (EXTERNAL.has(name)) return { id: `ext:${name}`, name, kind, domain, external: true };
-  if (kind === 'topic') return { id: `kafka:main/${name}`, name, kind, domain, owner: `team-${namespace}` };
+  if (kind === 'topic') return { id: `kafka:main/${name}`, name, kind, domain, ...ownerOf(name, domain) };
   if (kind === 'store') {
     const scheme = storeScheme(name);
-    return { id: `${scheme}:${CLUSTER}/${name}`, name, kind, domain, owner: `team-${namespace}`, tech: [scheme] };
+    return { id: `${scheme}:${CLUSTER}/${name}`, name, kind, domain, ...ownerOf(name, domain), tech: [scheme] };
   }
   return {
     id: `k8s:${CLUSTER}/${namespace}/${name}`,
@@ -93,7 +108,7 @@ function demoNode(name: string, kind: TopoNode['kind'], domain: string, n: numbe
     cluster: CLUSTER,
     namespace,
     workload: CRONJOBS.has(name) ? 'cronjob' : 'deployment',
-    owner: `team-${namespace}`,
+    ...ownerOf(name, domain),
     tech: TECH[n % TECH.length],
   };
 }
