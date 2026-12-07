@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { demoTopology, FAULTS } from '../src/lib/demo.ts';
 import { isBad, origins } from '../src/lib/health.ts';
 import { reach } from '../src/lib/topology.ts';
+import { layout } from '../src/components/scene/layout.ts';
 
 const topo = demoTopology();
 const ids = new Set(topo.nodes.map((n) => n.id));
@@ -27,4 +28,16 @@ assert.deepEqual(origins(topo, 20).map((o) => o.id), ['ledger-db', 'etl-worker']
 // every abnormal node is explained by one of the origins
 const explained = new Set(origins(topo, 20).flatMap((o) => [o.id, ...reach(topo, o.id, 'effects', (id) => isBad(id, 20))]));
 for (const id of Object.keys(FAULTS)) assert(explained.has(id), `${id} has no path from an origin`);
+// layout: no two nodes share a spot in either mode, even in a crowded cell
+const crowded = {
+  ...topo,
+  nodes: [...topo.nodes, ...Array.from({ length: 12 }, (_, i) => ({ id: `extra-${i}`, kind: 'service', domain: topo.domains[1] }))],
+};
+for (const t of [topo, crowded]) {
+  const lay = layout(t);
+  for (const mode of ['floorZ', 'bandZ']) {
+    const spots = new Set([...lay.slots.values()].map((s) => `${mode === 'floorZ' ? s.l : ''}:${s.x.toFixed(2)}:${s[mode].toFixed(2)}`));
+    assert.equal(spots.size, t.nodes.length, `overlapping nodes (${mode})`);
+  }
+}
 console.log('model ok:', topo.nodes.length, 'nodes,', topo.links.length, 'links; origins', origins(topo, 20));

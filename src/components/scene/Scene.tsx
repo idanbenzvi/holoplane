@@ -8,7 +8,7 @@ import { Links, type LinkState } from './Links.tsx';
 import { Node } from './Nodes.tsx';
 import { Plates } from './Plates.tsx';
 import { Rig, type View } from './Rig.tsx';
-import { DOMAIN_STEP, drag, morph, slots } from './layout.ts';
+import { drag, layout, morph } from './layout.ts';
 
 interface Props {
   topo: Topology;
@@ -28,7 +28,8 @@ export function Scene({ topo, incident, t, selected, hovered, hidden, view, inse
   const [ready, setReady] = useState(false);
   const [close, setClose] = useState(false);
   const roots = new Set(origins(topo, t).map((o) => o.id));
-  const slot = useMemo(() => slots(topo), [topo]);
+  const lay = useMemo(() => layout(topo), [topo]);
+  const slot = lay.slots;
   const family = useMemo(
     () => (selected ? new Set([selected, ...reach(topo, selected, 'causes'), ...reach(topo, selected, 'effects')]) : null),
     [topo, selected],
@@ -49,17 +50,16 @@ export function Scene({ topo, incident, t, selected, hovered, hidden, view, inse
       orthographic
       dpr={[1, 2]}
       camera={{ near: 0.1, far: 300, position: [0, 40, 70] }}
-      onCreated={() => { morph.mix = incident ? 1 : 0; setReady(true); }}
+      onCreated={() => { morph.spread = morph.rise = incident ? 1 : 0; setReady(true); }}
       onPointerMissed={(e) => { if (e.type === 'click' && drag.moved < 5) onSelect(null); }}
     >
       <color attach="background" args={['#060a12']} />
       <fog attach="fog" args={['#060a12', 75, 125]} />
       <ambientLight intensity={0.7} />
       <directionalLight position={[8, 20, 12]} intensity={1.6} color="#cfe6ff" />
-      {/* seen from above, stacked floors hide each other, so Top always unfolds the map */}
-      <Rig incident={incident || view.preset === 'top'} view={view} insets={insets} width={topo.domains.length * DOMAIN_STEP + 6} onClose={setClose} />
+      <Rig incident={incident} view={view} insets={insets} lay={lay} onClose={setClose} />
       <Grid position={[0, -0.8, 0]} args={[60, 60]} cellSize={1} sectionSize={5} cellColor="#0f1d33" sectionColor="#1a3052" fadeDistance={130} fadeStrength={2} infiniteGrid />
-      {ready && <Plates domains={topo.domains} hidden={hidden} />}
+      {ready && <Plates lay={lay} hidden={hidden} />}
       <Links states={states} slot={slot} t={t} incident={incident} />
       {ready && topo.nodes.map((n) => (
         <Node

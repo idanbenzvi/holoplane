@@ -3,17 +3,17 @@ import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import { EdgesGeometry, PlaneGeometry, type Group, type LineBasicMaterial, type MeshBasicMaterial } from 'three';
 import { LAYERS } from '../../lib/demo.ts';
-import { DOMAIN_STEP, LIFT, domainX, lerp, morph } from './layout.ts';
+import { LIFT, lerp, morph, type Layout } from './layout.ts';
 
-function Plate({ position, depth, show }: { position: [number, number, number]; depth: number; show: (mix: number) => number }) {
+function Plate({ position, width, depth, show }: { position: [number, number, number]; width: number; depth: number; show: (spread: number) => number }) {
   const fill = useRef<MeshBasicMaterial>(null);
   const edge = useRef<LineBasicMaterial>(null);
   const geo = useMemo(() => {
-    const plane = new PlaneGeometry(4.6, depth).rotateX(-Math.PI / 2);
+    const plane = new PlaneGeometry(width, depth).rotateX(-Math.PI / 2);
     return { plane, edges: new EdgesGeometry(plane) };
-  }, [depth]);
+  }, [width, depth]);
   useFrame(() => {
-    const k = show(morph.mix);
+    const k = show(morph.spread);
     if (fill.current) fill.current.opacity = 0.13 * k;
     if (edge.current) edge.current.opacity = 0.55 * k;
   });
@@ -29,9 +29,9 @@ function Plate({ position, depth, show }: { position: [number, number, number]; 
   );
 }
 
-function Title({ children, at, className }: { children: string; at: (mix: number) => [number, number, number]; className: string }) {
+function Title({ children, at, className }: { children: string; at: (spread: number) => [number, number, number]; className: string }) {
   const ref = useRef<Group>(null);
-  useFrame(() => ref.current?.position.set(...at(morph.mix)));
+  useFrame(() => ref.current?.position.set(...at(morph.spread)));
   return (
     <group ref={ref}>
       <Html center zIndexRange={[4, 0]} style={{ pointerEvents: 'none' }}>
@@ -41,23 +41,31 @@ function Title({ children, at, className }: { children: string; at: (mix: number
   );
 }
 
-const floors = (mix: number) => Math.max(0, 1 - mix * 2);
-const ground = (mix: number) => Math.max(0, mix * 2 - 1);
+const floors = (spread: number) => Math.max(0, 1 - spread * 2);
+const ground = (spread: number) => Math.max(0, spread * 2 - 1);
 
-export function Plates({ domains, hidden }: { domains: string[]; hidden: Set<number> }) {
+export function Plates({ lay, hidden }: { lay: Layout; hidden: Set<number> }) {
   return (
     <>
-      {domains.map((name, d) => (
-        <group key={name}>
+      {lay.domains.map((d) => (
+        <group key={d.name}>
           {LAYERS.map((layer, l) => (
-            <Plate key={layer.kind} position={[domainX(d, domains.length), l * LIFT - 0.02, 0]} depth={4.2} show={(m) => floors(m) * (hidden.has(l) ? 0.2 : 1)} />
+            <Plate
+              key={layer.kind}
+              position={[d.x, l * LIFT - 0.02, 0]}
+              width={d.width}
+              depth={lay.floorDepth}
+              show={(s) => floors(s) * (hidden.has(l) ? 0.2 : 1)}
+            />
           ))}
-          <Plate position={[domainX(d, domains.length), -0.03, 0]} depth={14.6} show={ground} />
-          <Title className="title-domain" at={(m) => [domainX(d, domains.length), 0, lerp(3.2, 8.2, m)]}>{name}</Title>
+          <Plate position={[d.x, -0.03, 0]} width={d.width} depth={lay.groundDepth} show={ground} />
+          <Title className="title-domain" at={(s) => [d.x, 0, lerp(lay.floorDepth / 2 + 1.1, lay.groundDepth / 2 + 0.9, s)]}>
+            {d.name}
+          </Title>
         </group>
       ))}
       {LAYERS.map((layer, l) => (
-        <Title key={layer.kind} className="title-layer" at={(m) => [-(domains.length * DOMAIN_STEP) / 2 - 0.7, lerp(l * LIFT, 0, m), lerp(0, (l - 1.5) * 3.6, m)]}>
+        <Title key={layer.kind} className="title-layer" at={(s) => [-lay.width / 2 - 0.7, lerp(l * LIFT, 0, s), lerp(0, lay.bands[l].z, s)]}>
           {layer.name}
         </Title>
       ))}

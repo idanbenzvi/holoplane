@@ -49,8 +49,8 @@ export function Node({ node, slot, t, dim, focus, tagged, named, onSelect, onHov
   useFrame(({ clock }, dt) => {
     const g = group.current, m = body.current;
     if (!g || !m) return;
-    g.position.set(...place(slot, morph.mix));
-    const want = lerp(shape.h, 0.16 + sev * 3.4, morph.mix);
+    g.position.set(...place(slot, morph.spread));
+    const want = lerp(shape.h, 0.16 + sev * 3.4, morph.rise);
     height.current = lerp(height.current, want, 1 - Math.exp(-dt * 8));
     m.scale.y = height.current;
     tag.current?.position.set(0, height.current + 0.35, 0);

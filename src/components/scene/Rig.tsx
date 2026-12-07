@@ -1,7 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import { MathUtils, type OrthographicCamera } from 'three';
-import { LIFT, drag, lerp, morph } from './layout.ts';
+import { LIFT, drag, lerp, morph, smoothstep, type Layout } from './layout.ts';
 
 export interface View { preset: 'iso' | 'top'; nonce: number }
 export const ANGLES = { iso: { yaw: -0.3, pitch: 0.5 }, top: { yaw: 0, pitch: 1.55 } };
@@ -10,14 +10,13 @@ interface Props {
   incident: boolean;
   view: View;
   insets: [number, number];
-  /** world width to fit between the panels */
-  width: number;
+  lay: Layout;
   onClose: (close: boolean) => void;
 }
 
 const CLOSE = 1.35; // zoom beyond which every abnormal node is named
 
-export function Rig({ incident, view, insets, width, onClose }: Props) {
+export function Rig({ incident, view, insets, lay, onClose }: Props) {
   const { camera, gl, size } = useThree();
   const goal = useRef({ ...ANGLES.iso, zoom: 1, panX: 0, panY: 0 });
   const close = useRef(false);
@@ -75,10 +74,12 @@ export function Rig({ incident, view, insets, width, onClose }: Props) {
 
   useFrame((_, dt) => {
     const k = still.current ? 1 : 1 - Math.exp(-Math.min(dt, 0.05) * 6);
-    morph.mix = lerp(morph.mix, incident ? 1 : 0, k);
     const c = now.current;
     c.yaw = lerp(c.yaw, goal.current.yaw, k);
     c.pitch = lerp(c.pitch, goal.current.pitch, k);
+    // structure mode spreads the floors only while the camera looks (nearly) straight down
+    morph.spread = lerp(morph.spread, incident ? 1 : smoothstep(1.15, 1.45, c.pitch), k);
+    morph.rise = lerp(morph.rise, incident ? 1 : 0, k);
     c.zoom = lerp(c.zoom, goal.current.zoom, k);
     c.panX = lerp(c.panX, goal.current.panX, k);
     c.panY = lerp(c.panY, goal.current.panY, k);
@@ -90,7 +91,7 @@ export function Rig({ incident, view, insets, width, onClose }: Props) {
     c.shift = lerp(c.shift, (left - right) / 2, k);
 
     const cam = camera as OrthographicCamera;
-    const target = lerp(LIFT * 1.5 - 0.7, 0.8, morph.mix);
+    const target = lerp(LIFT * 1.5 - 0.7, 0.8, morph.spread);
     const r = 80;
     cam.position.set(
       Math.sin(c.yaw) * Math.cos(c.pitch) * r,
@@ -99,7 +100,8 @@ export function Rig({ incident, view, insets, width, onClose }: Props) {
     );
     cam.lookAt(0, target, 0);
     const room = Math.max(320, size.width - left - right);
-    cam.zoom = Math.min(room / width, size.height / lerp(21.5, 15, morph.mix)) * c.zoom;
+    const tall = lerp(3 * LIFT + lay.floorDepth + 5.3, lay.groundDepth + 0.5, morph.spread);
+    cam.zoom = Math.min(room / (lay.width + 6), size.height / tall) * c.zoom;
     cam.setViewOffset(size.width, size.height, -c.shift - c.panX, -c.panY, size.width, size.height);
     cam.updateProjectionMatrix();
   });

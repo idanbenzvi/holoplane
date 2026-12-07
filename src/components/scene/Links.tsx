@@ -6,12 +6,13 @@ import { COLOR, isBad, level } from '../../lib/health.ts';
 import { isAsync, type TopoLink } from '../../lib/topology.ts';
 import { morph, place, type Slot } from './layout.ts';
 
-/** Right-angle route between two nodes. */
-function route(a: Slot, b: Slot, mix: number) {
-  const [ax, ay, az] = place(a, mix), [bx, by, bz] = place(b, mix);
+/** Right-angle route between two nodes, with the length of each leg. */
+function route(a: Slot, b: Slot, spread: number) {
+  const [ax, ay, az] = place(a, spread), [bx, by, bz] = place(b, spread);
   const mz = (az + bz) / 2, my = (ay + by) / 2, lift = 0.08;
-  return [[ax, ay, az], [ax, ay, mz], [ax, my, mz], [bx, my, mz], [bx, by, mz], [bx, by, bz]]
-    .map(([x, y, z]) => new Vector3(x, y + lift, z));
+  const pts = [[ax, ay, az], [ax, ay, mz], [ax, my, mz], [bx, my, mz], [bx, by, mz], [bx, by, bz]].map(([x, y, z]) => new Vector3(x, y + lift, z));
+  const legs = pts.slice(1).map((p, i) => p.distanceTo(pts[i]));
+  return { pts, legs, total: legs.reduce((x, y) => x + y, 0) };
 }
 
 export interface LinkState { link: TopoLink; lit: boolean; dim: boolean }
@@ -23,13 +24,13 @@ function Wire({ state, slot, t, incident }: { state: LinkState; slot: Map<string
   const a = slot.get(link.from)!, b = slot.get(link.to)!;
   const ref = useRef<LineRef>(null);
   const drawn = useRef(-1);
-  const initial = useMemo(() => route(a, b, morph.mix), [a, b]);
+  const initial = useMemo(() => route(a, b, morph.spread).pts, [a, b]);
   const hot = isBad(link.from, t) && isBad(link.to, t);
 
   useFrame(() => {
-    if (!ref.current || Math.abs(drawn.current - morph.mix) < 0.001) return;
-    drawn.current = morph.mix;
-    ref.current.geometry.setPositions(route(a, b, morph.mix).flatMap((v) => [v.x, v.y, v.z]));
+    if (!ref.current || Math.abs(drawn.current - morph.spread) < 0.001) return;
+    drawn.current = morph.spread;
+    ref.current.geometry.setPositions(route(a, b, morph.spread).pts.flatMap((v) => [v.x, v.y, v.z]));
     ref.current.computeLineDistances();
   });
 
@@ -58,6 +59,8 @@ function Packets({ states, slot, t, incident }: { states: LinkState[]; slot: Map
   const mesh = useRef<InstancedMesh>(null);
   const dummy = useMemo(() => new Object3D(), []);
   const still = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
+  // routes are rebuilt only when the layout moves, not every frame
+  const routes = useRef<{ spread: number; states: LinkState[]; list: ReturnType<typeof route>[] }>({ spread: -1, states: [], list: [] });
 
   useLayoutEffect(() => {
     const c = new Color();
@@ -71,20 +74,24 @@ function Packets({ states, slot, t, incident }: { states: LinkState[]; slot: Map
   useFrame(({ clock }) => {
     const m = mesh.current;
     if (!m) return;
+    const cache = routes.current;
+    if (cache.states !== states || Math.abs(cache.spread - morph.spread) > 0.001) {
+      cache.states = states;
+      cache.spread = morph.spread;
+      cache.list = states.map(({ link }) => route(slot.get(link.from)!, slot.get(link.to)!, morph.spread));
+    }
     states.forEach(({ link, lit, dim }, i) => {
       const hot = isBad(link.from, t) && isBad(link.to, t);
       const visible = !dim && (!incident || lit || hot);
-      const pts = visible ? route(slot.get(link.from)!, slot.get(link.to)!, morph.mix) : null;
-      const total = pts ? pts.slice(1).reduce((sum, p, j) => sum + p.distanceTo(pts[j]), 0) : 0;
+      const { pts, legs, total } = cache.list[i];
       for (let k = 0; k < PER_LINK; k++) {
         dummy.scale.setScalar(0);
-        if (pts && total > 0) {
+        if (visible && total > 0) {
           const speed = hot ? 0.6 : 2.2; // world units per second
           let d = ((still ? 0 : clock.elapsedTime * speed) + (k * total) / PER_LINK + i) % total;
           let j = 0;
-          while (j < pts.length - 2 && d > pts[j + 1].distanceTo(pts[j])) d -= pts[j + 1].distanceTo(pts[j++]);
-          const len = pts[j + 1].distanceTo(pts[j]);
-          dummy.position.lerpVectors(pts[j], pts[j + 1], len ? d / len : 0);
+          while (j < legs.length - 1 && d > legs[j]) d -= legs[j++];
+          dummy.position.lerpVectors(pts[j], pts[j + 1], legs[j] ? d / legs[j] : 0);
           dummy.scale.setScalar(1);
         }
         dummy.updateMatrix();
