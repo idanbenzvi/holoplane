@@ -9,10 +9,15 @@ Axonometric monitoring viewer for a Kafka microservice estate. Design: `docs/SPE
 - Node >= 26. `src/lib/` uses erasable syntax and `.ts` import extensions so the check script can import it.
 
 ## Layout
-- `src/lib/` — `topology.ts` (the file's zod schema, layers, propagation rules), `demo.ts` (mock estate and incident),
-  `health.ts`. The viewer loads the topology from `public/demo/topology.json`, never from `demo.ts` directly.
+- `src/lib/` — `topology.ts` (the file's zod schema, layers, propagation rules), `health.ts` (the snapshot the
+  service pushes; level from Grafana alerts and k8s facts, height from distance to the Grafana mean, origins),
+  `demo.ts` (invented estate, and `demoSnapshot`, which simulates Grafana and k8s for the scripted incident). The viewer loads the topology from `public/demo/topology.json`, never from `demo.ts` directly.
 - `src/components/scene/` — R3F scene; `layout.ts` holds the rule that x is the same in both modes.
 - `src/components/ui/` — HUD. `src/components/reactbits/` — copied components, see its LICENSE.md.
+
+## Health rules (keep these)
+- Colour only from a firing alert rule or a k8s fact. Never add a threshold of Holoplane's own.
+- No data is unknown, never healthy.
 
 ## Rules
 - Never commit, push or deploy without asking.

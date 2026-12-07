@@ -1,30 +1,142 @@
-import { DEPLOY, FAULTS, type Symptom } from './demo.ts';
-import { reach, type Topology, type TopoLink } from './topology.ts';
+// What the always-running service pushes to the viewer, and how the viewer reads it.
+//
+// - Normal is each signal's Grafana mean (same hour of the week, over the baseline window). Height on the map is how
+//   far a node is from that mean. Height alone never raises anything: it shows what is drifting.
+// - Abnormal means a Grafana alert rule is firing, or k8s reports a hard fact: a restart loop, or no pod ready.
+//   Holoplane adds no thresholds of its own.
+// - A node with no data is unknown, never healthy.
+import { reach, type Topology } from './topology.ts';
 
-export const severity = (id: string, t: number) => {
-  const f = FAULTS[id];
-  return f ? f.peak * Math.min(1, Math.max(0, (t - f.onset) / 3)) : 0;
+export type SignalKey = 'latency' | 'errors' | 'rps' | 'cpu' | 'lag' | 'inflow';
+export type Symptom = SignalKey | 'pods' | 'crashloop';
+
+export interface Signal {
+  key: SignalKey;
+  value: number;
+  /** the Grafana mean: this node's normal */
+  mean: number;
+  /** which way is trouble: up for latency, down for message rate */
+  worse: 'higher' | 'lower';
+}
+export interface Alert {
+  /** the Grafana alert rule */
+  rule: string;
+  severity: 'warning' | 'critical';
+  /** minute it started firing */
+  since: number;
+  /** what it is about, from the rule's labels */
+  symptom?: Symptom;
+}
+export interface Pods {
+  ready: number;
+  desired: number;
+  restarts: number;
+  /** a container in CrashLoopBackOff */
+  crashLoop: boolean;
+  /** minute the pods went wrong */
+  since?: number;
+}
+export interface NodeState {
+  signals: Signal[];
+  alerts: Alert[];
+  pods?: Pods;
+}
+export interface Snapshot {
+  at: number;
+  /** a node missing here has no data */
+  nodes: Record<string, NodeState>;
+  /** per consumer group: seconds behind, and its Grafana mean */
+  lag: Record<string, { seconds: number; mean: number }>;
+  /** deploys, migrations and config changes */
+  events: { at: number; node: string; text: string }[];
+}
+
+export type Level = 'unknown' | 'ok' | 'warn' | 'crit';
+export interface Health {
+  level: Level;
+  /** 0 at or better than the mean, 1 at eight times worse or more */
+  deviation: number;
+  symptom: Symptom | null;
+  /** the alert rule or k8s state that made it abnormal */
+  cause: string | null;
+  since: number | null;
+  state?: NodeState;
+}
+
+export const COLOR: Record<Level, string> = { unknown: '#8794aa', ok: '#3fd8ee', warn: '#ffb547', crit: '#ff4d6d' };
+export const ICON: Record<Symptom | 'unknown', string> = {
+  latency: '◷', errors: '✖', rps: '↓', cpu: '▲', lag: '⇶', inflow: '◌', pods: '▽', crashloop: '↻', unknown: '?',
 };
-export const isBad = (id: string, t: number) => severity(id, t) > 0.12;
-export type Level = 'ok' | 'warn' | 'crit';
-export const level = (id: string, t: number): Level => (!isBad(id, t) ? 'ok' : severity(id, t) > 0.6 ? 'crit' : 'warn');
+export const SYMPTOM: Record<Symptom, string> = {
+  latency: 'latency', errors: 'errors', rps: 'traffic drop', cpu: 'CPU', lag: 'consumer lag', inflow: 'message rate drop',
+  pods: 'pods not ready', crashloop: 'restart loop',
+};
+export const SIGNAL: Record<SignalKey, { label: string; format: (v: number) => string }> = {
+  latency: { label: 'p99', format: (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}s` : `${Math.round(v)}ms`) },
+  errors: { label: 'errors', format: (v) => `${v.toFixed(v < 1 ? 2 : 1)}%` },
+  rps: { label: 'req/s', format: (v) => String(Math.round(v)) },
+  cpu: { label: 'CPU', format: (v) => `${Math.round(v)}%` },
+  lag: { label: 'lag', format: (v) => `${Math.round(v)}s` },
+  inflow: { label: 'msg/s', format: (v) => String(Math.round(v)) },
+};
 
-export const COLOR: Record<Level, string> = { ok: '#3fd8ee', warn: '#ffb547', crit: '#ff4d6d' };
-export const ICON: Record<Symptom, string> = { latency: '◷', errors: '✖', lag: '⇶', saturation: '▲', stale: '◌' };
+/** How far a signal is from its mean, 0..1 on a log scale: 2× is a third, 8× is all the way. */
+export function distance(s: Signal) {
+  const e = 1e-9; // only keeps a zero from dividing
+  const ratio = s.worse === 'higher' ? s.value / Math.max(s.mean, e) : s.mean / Math.max(s.value, e);
+  return Math.min(1, Math.log2(Math.max(1, ratio)) / 3);
+}
 
-/** Abnormal nodes with no abnormal possible cause, most affected first. A suggestion, not proof. */
-export function origins(topo: Topology, t: number) {
-  const bad = (id: string) => isBad(id, t);
+const UNKNOWN: Health = { level: 'unknown', deviation: 0, symptom: null, cause: null, since: null };
+
+export function assessNode(s: NodeState | undefined): Health {
+  if (!s) return UNKNOWN;
+  let deviation = 0;
+  let worst: SignalKey | null = null;
+  for (const g of s.signals) {
+    const d = distance(g);
+    if (d > deviation) [deviation, worst] = [d, g.key];
+  }
+  const p = s.pods;
+  const down = !!p && p.desired > 0 && p.ready === 0;
+  if (p?.crashLoop || down) deviation = 1;
+  else if (p && p.desired > 0) deviation = Math.max(deviation, 1 - p.ready / p.desired);
+
+  const alerts = [...s.alerts].sort((a, b) => (a.severity === b.severity ? a.since - b.since : a.severity === 'critical' ? -1 : 1));
+  const first = Math.min(...s.alerts.map((a) => a.since), p?.crashLoop || down ? (p?.since ?? Infinity) : Infinity);
+  const since = Number.isFinite(first) ? first : null;
+  // k8s facts first: they need no rule
+  if (p?.crashLoop) return { level: 'crit', deviation, symptom: 'crashloop', cause: 'CrashLoopBackOff', since, state: s };
+  if (down) return { level: 'crit', deviation, symptom: 'pods', cause: 'no pod ready', since, state: s };
+  const top = alerts[0];
+  if (top) {
+    const level = top.severity === 'critical' ? 'crit' : 'warn';
+    return { level, deviation, symptom: top.symptom ?? worst, cause: top.rule, since, state: s };
+  }
+  return { level: 'ok', deviation, symptom: null, cause: null, since: null, state: s };
+}
+
+export function assess(topo: Topology, snap: Snapshot) {
+  return new Map(topo.nodes.map((n) => [n.id, assessNode(snap.nodes[n.id])]));
+}
+
+export type HealthMap = Map<string, Health>;
+export const isAbnormal = (h: Health | undefined) => h?.level === 'warn' || h?.level === 'crit';
+
+/**
+ * Abnormal nodes with no abnormal possible cause, most affected first. A suggestion, not proof. The walk towards
+ * causes also passes through nodes with no data; an origin with one of those upstream is marked `uncertain`.
+ */
+export function origins(topo: Topology, health: HealthMap) {
+  const bad = (id: string) => isAbnormal(health.get(id));
+  const dark = (id: string) => health.get(id)?.level === 'unknown';
   return topo.nodes
-    .filter((n) => bad(n.id) && ![...reach(topo, n.id, 'causes', bad)].length)
-    .map((n) => ({ id: n.id, affected: reach(topo, n.id, 'effects', bad).size }))
+    .filter((n) => bad(n.id))
+    .map((n) => ({ id: n.id, upstream: [...reach(topo, n.id, 'causes', (id) => bad(id) || dark(id))] }))
+    .filter((o) => !o.upstream.some(bad))
+    .map((o) => ({ id: o.id, affected: reach(topo, o.id, 'effects', bad).size, uncertain: o.upstream.some(dark) }))
     .sort((a, b) => b.affected - a.affected);
 }
 
-/** Seconds the consumer group is behind (mock). Time behind says more than a message count. */
-export const lagSeconds = (l: TopoLink, t: number) => {
-  const slow = FAULTS[l.to]?.symptom === 'lag' || FAULTS[l.to]?.symptom === 'saturation';
-  return Math.round(2 + (slow ? severity(l.to, t) * 540 : 0));
-};
-
-export const deployedBy = (id: string, t: number) => (id === DEPLOY.node && t >= DEPLOY.at ? DEPLOY : null);
+/** Minutes as a wall-clock label for the demo window. */
+export const clockText = (t: number) => `14:${String(Math.floor(t)).padStart(2, '0')}`;

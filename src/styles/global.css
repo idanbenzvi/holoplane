@@ -30,7 +30,7 @@ h2 { margin: 16px 0 8px; font: 600 10px/1 var(--font-display); letter-spacing: 0
 .glass > h2:first-child { margin-top: 0; }
 small { display: block; color: var(--ink-3); font: 11px/1.4 var(--font-mono); }
 .quiet { color: var(--ink-3); margin: 0; }
-.ok { color: var(--cyan); } .warn { color: var(--amber); }
+.ok { color: var(--cyan); } .warn { color: var(--amber); } .muted { color: #8794aa; }
 em { font-style: normal; }
 
 .topbar { top: 12px; left: 12px; right: 12px; height: 54px; padding: 0 14px; display: flex; align-items: center; gap: 18px; }
@@ -67,6 +67,16 @@ kbd { font: 10px var(--font-mono); border: 1px solid var(--rule); border-radius:
 .legend { display: flex; align-items: center; gap: 9px; margin: 4px 0; color: var(--ink-2); }
 .legend i { width: 28px; border-top: 2px solid #4d73a8; }
 .legend i.dashed { border-top-style: dashed; }
+.legend .dot { width: 9px; height: 9px; border-radius: 50%; margin: 0 10px 0 9px; flex: none; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+.chips .chip { margin: 0; }
+.metric-far.spotlight-card { background-color: rgba(255, 181, 71, 0.1); }
+.metric-far b { color: var(--amber); }
+.pods { margin: 10px 0 0; font: 12px var(--font-mono); color: var(--ink-2); }
+.alert-line { display: flex; align-items: baseline; gap: 8px; margin: 3px 0; font: 12px var(--font-mono); }
+.alert-line small { margin-left: auto; }
+.right > .quiet { margin-top: 10px; }
+.right > .quiet.key { margin-top: 4px; font-size: 11px; }
 
 .right { top: 78px; right: 12px; width: 316px; max-height: calc(100% - 162px); overflow-y: auto; padding: 14px; }
 .close { background: none; border: 0; color: var(--ink-3); font-size: 18px; line-height: 1; padding: 2px 4px; }
@@ -99,6 +109,7 @@ kbd { font: 10px var(--font-mono); border: 1px solid var(--rule); border-radius:
 .notice h2 { margin: 0; }
 .notice pre { margin: 12px 0 0; white-space: pre-wrap; font: 12px/1.5 var(--font-mono); color: var(--ink-2); }
 .notice-error { border-color: rgba(255, 77, 109, 0.5); }
+.toast-more { display: inline; margin-left: 8px; }
 .toast { bottom: 84px; left: 50%; display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 14px; border-color: rgba(255, 77, 109, 0.5); white-space: nowrap; }
 
 .veil { position: absolute; inset: 0; z-index: 30; background: rgba(3, 6, 12, 0.55); }
@@ -109,6 +120,7 @@ kbd { font: 10px var(--font-mono); border: 1px solid var(--rule); border-radius:
 .tag span { background: rgba(6, 10, 18, 0.82); border: 1px solid var(--rule); border-radius: 5px; padding: 1px 6px; }
 .tag-warn span:last-child { border-color: rgba(255, 181, 71, 0.55); }
 .tag-crit span:last-child { border-color: rgba(255, 77, 109, 0.65); }
+.tag-unknown span:last-child { border-style: dashed; color: #8794aa; }
 .tag .tag-deploy { color: var(--amber); font-size: 10px; }
 .title-domain, .title-layer { font: 650 11px var(--font-display); letter-spacing: 0.22em; text-transform: uppercase; white-space: nowrap; color: var(--ink-3); }
 .title-layer { color: var(--ink-2); font-size: 10px; }

@@ -1,5 +1,6 @@
 // Invented demo estate and one scripted incident. Nothing here is measured.
 // `npm run demo:topology` writes the estate to public/demo/topology.json, which is what the viewer loads.
+import type { Alert, Pods, Signal, SignalKey, Snapshot, Symptom } from './health.ts';
 import { LAYERS, type Evidence, type LinkKind, type Topology, type TopoNode } from './topology.ts';
 
 const DOMAINS = ['Identity', 'Billing', 'Fulfilment', 'Catalog', 'Support', 'Analytics'];
@@ -140,33 +141,134 @@ const idOf = (() => {
   return (name: string) => map.get(name) ?? name;
 })();
 
-export type Symptom = 'latency' | 'errors' | 'lag' | 'saturation' | 'stale';
-export interface Fault {
+// ---------- The scripted incident ----------
+// A schema migration on ledger-db makes it slow; invoicer, which queries it, falls into a restart loop and its
+// consumer group falls behind; checkout and the gateways start failing. etl-worker overloads earlier for unrelated
+// reasons, and search-indexer loses pods later: two more origins that explain nothing else. ledger-writer slows
+// down too, but no alert rule watches it.
+
+export const DURATION = 30;
+
+interface Fault {
   onset: number; // minute
-  peak: number; // 0..1, distance from the node's normal
+  peak: number; // 0..1, how far from normal at worst
   symptom: Symptom;
 }
 
 const FAULTS_BY_NAME: Record<string, Fault> = {
   'ledger-db': { onset: 8, peak: 1, symptom: 'latency' },
   'billing-svc': { onset: 10, peak: 0.85, symptom: 'latency' },
-  invoicer: { onset: 10.5, peak: 0.8, symptom: 'lag' },
+  invoicer: { onset: 10.5, peak: 1, symptom: 'crashloop' },
   'checkout-svc': { onset: 12, peak: 0.8, symptom: 'errors' },
-  'invoice.ready': { onset: 13, peak: 0.4, symptom: 'stale' },
+  'invoice.ready': { onset: 12, peak: 0.5, symptom: 'inflow' },
+  'order-svc': { onset: 12.5, peak: 0.7, symptom: 'latency' },
+  'billing-portal': { onset: 13, peak: 0.5, symptom: 'latency' },
   'pay-gw': { onset: 13.5, peak: 0.65, symptom: 'errors' },
   'checkout-edge': { onset: 14, peak: 0.6, symptom: 'errors' },
-  mailer: { onset: 15, peak: 0.35, symptom: 'stale' },
-  'order-svc': { onset: 12.5, peak: 0.7, symptom: 'latency' },
   'orders-edge': { onset: 14.5, peak: 0.55, symptom: 'errors' },
-  'shipment-planner': { onset: 16, peak: 0.4, symptom: 'stale' },
-  'billing-portal': { onset: 13, peak: 0.5, symptom: 'latency' },
+  mailer: { onset: 15, peak: 0.4, symptom: 'inflow' },
   'api-gw': { onset: 15.5, peak: 0.45, symptom: 'errors' },
-  // unrelated: starts first, causes nothing
-  'etl-worker': { onset: 4, peak: 0.5, symptom: 'saturation' },
+  'shipment-planner': { onset: 16, peak: 0.4, symptom: 'inflow' },
+  // unrelated
+  'etl-worker': { onset: 4, peak: 0.5, symptom: 'cpu' },
+  'search-indexer': { onset: 21, peak: 0.5, symptom: 'pods' },
+  // drifts from its mean, but no Grafana rule watches it: it rises without turning amber
+  'ledger-writer': { onset: 9, peak: 0.45, symptom: 'latency' },
 };
 
+/** No alert rules exist for these. */
+const UNWATCHED = new Set(['ledger-writer']);
+
+/** Not scraped by Grafana: these show as unknown. */
+const DARK = new Set(['stripe', 'crm-sync', 'status-page']);
+
+const EVENTS = [{ at: 6, name: 'ledger-db', text: 'schema migration' }];
+
+/** The fault scripts, by demo id. */
 export const FAULTS: Record<string, Fault> = Object.fromEntries(Object.entries(FAULTS_BY_NAME).map(([name, f]) => [idOf(name), f]));
 
-export const DEPLOY = { at: 6, node: idOf('ledger-db'), text: 'schema migration' };
-export const DURATION = 30;
-export const clockText = (t: number) => `14:${String(Math.floor(t)).padStart(2, '0')}`;
+const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+const strength = (f: Fault | undefined, t: number) => (f ? f.peak * Math.min(1, Math.max(0, (t - f.onset) / 3)) : 0);
+/** minute a fault's strength first passes `level` */
+const passes = (f: Fault, level: number) => f.onset + (3 * level) / f.peak;
+
+// What the demo's Grafana alert rules are called, by symptom.
+const RULE: Record<Symptom, string> = {
+  latency: 'HighLatencyP99', errors: 'HighErrorRate', rps: 'TrafficDrop', cpu: 'HighCPU', lag: 'KafkaConsumerLagHigh',
+  inflow: 'MessageRateDropped', pods: 'KubeDeploymentReplicasMismatch', crashloop: 'KubePodCrashLooping',
+};
+const FIRES = 0.25; // fault strength at which the demo's rules fire
+const CRITICAL = 0.6;
+
+/** What the service would push at minute `t`. Grafana means, values, firing alerts and pods, all simulated. */
+export function demoSnapshot(topo: Topology, t: number): Snapshot {
+  const nodes: Snapshot['nodes'] = {};
+  const lag: Snapshot['lag'] = {};
+  const wobble = (h: number) => 1 + 0.04 * Math.sin(t * 0.9 + (h % 7));
+
+  // consumer groups first: lag depends on whether the consumer is running
+  for (const l of topo.links.filter((x) => x.kind === 'consume')) {
+    const consumer = topo.nodes.find((n) => n.id === l.to)!;
+    const f = FAULTS[consumer.id];
+    const mean = 1 + (hash(l.group!) % 4);
+    const stuck = f && (f.symptom === 'crashloop' || f.symptom === 'lag') ? strength(f, t) : 0;
+    lag[l.group!] = { mean, seconds: mean * wobble(hash(l.group!)) + stuck * 540 };
+  }
+
+  for (const n of topo.nodes) {
+    if (DARK.has(n.name)) continue;
+    const h = hash(n.name);
+    const f = FAULTS[n.id];
+    const s = strength(f, t);
+    const signals: Signal[] = [];
+    const add = (key: SignalKey, mean: number, worse: Signal['worse'] = 'higher') => {
+      const hit = f && (f.symptom === key || (key === 'rps' && f.symptom === 'crashloop')) ? s : 0;
+      const value = mean * wobble(h + signals.length) * (worse === 'higher' ? 2 ** (3 * hit) : 2 ** (-3 * hit));
+      signals.push({ key, value, mean, worse });
+    };
+    if (n.kind === 'topic') add('inflow', 20 + (h % 400), 'lower');
+    else {
+      if (n.kind !== 'store') add('rps', 50 + (h % 900), 'lower');
+      add('latency', n.kind === 'store' ? 4 + (h % 20) : n.kind === 'gateway' ? 40 + (h % 60) : 20 + (h % 80));
+      add('errors', 0.05 + (h % 40) / 100);
+      if (n.kind === 'service') add('cpu', 15 + (h % 35));
+    }
+    const groups = topo.links.filter((l) => l.kind === 'consume' && l.to === n.id).map((l) => lag[l.group!]);
+    if (groups.length) {
+      const worst = groups.reduce((a, b) => (b.seconds > a.seconds ? b : a));
+      signals.push({ key: 'lag', value: worst.seconds, mean: worst.mean, worse: 'higher' });
+      const inflow = 30 + (h % 300);
+      const starved = f?.symptom === 'inflow' ? s : 0;
+      signals.push({ key: 'inflow', value: inflow * wobble(h + 9) * 2 ** (-3 * starved), mean: inflow, worse: 'lower' });
+    }
+
+    const alerts: Alert[] = [];
+    if (f && f.symptom !== 'crashloop' && s > FIRES && !UNWATCHED.has(n.name)) {
+      alerts.push({ rule: n.kind === 'store' && f.symptom === 'latency' ? 'DatabaseSlowQueries' : RULE[f.symptom], severity: s > CRITICAL ? 'critical' : 'warning', since: passes(f, FIRES), symptom: f.symptom });
+    }
+    // the demo's lag rule: warning past 60 s, critical past 300 s, for any group
+    const lagging = signals.find((g) => g.key === 'lag' && g.value > 60);
+    if (lagging) {
+      const since = f ? f.onset + (3 * (60 - lagging.mean)) / 540 / f.peak : t;
+      alerts.push({ rule: RULE.lag, severity: lagging.value > 300 ? 'critical' : 'warning', since, symptom: 'lag' });
+    }
+
+    let pods: Pods | undefined;
+    if (n.workload === 'deployment') {
+      const desired = 2 + (h % 5);
+      pods = { ready: desired, desired, restarts: h % 3, crashLoop: false };
+      if (f?.symptom === 'crashloop' && s > 0.3) {
+        pods = { ready: 0, desired, restarts: pods.restarts + Math.floor((t - passes(f, 0.3)) * 2.5) + 1, crashLoop: true, since: passes(f, 0.3) };
+        alerts.push({ rule: RULE.crashloop, severity: 'critical', since: passes(f, 0.3), symptom: 'crashloop' });
+      }
+      if (f?.symptom === 'pods') pods = { ...pods, ready: desired - Math.round(desired * s), since: passes(f, FIRES) };
+    }
+    nodes[n.id] = { signals, alerts, pods };
+  }
+
+  const events = EVENTS.filter((e) => e.at <= t).map((e) => ({ at: e.at, node: idOf(e.name), text: e.text }));
+  return { at: t, nodes, lag, events };
+}
+
+/** Every event in the demo window, for the timeline. */
+export const demoEvents = () => EVENTS.map((e) => ({ at: e.at, node: idOf(e.name), text: e.text }));

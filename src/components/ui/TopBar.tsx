@@ -7,13 +7,14 @@ export type Mode = 'structure' | 'incident';
 interface Props {
   mode: Mode;
   abnormal: number;
+  dark: number;
   maxLag: number;
   onMode: (m: Mode) => void;
   onView: (p: 'iso' | 'top') => void;
   onSearch: () => void;
 }
 
-export function TopBar({ mode, abnormal, maxLag, onMode, onView, onSearch }: Props) {
+export function TopBar({ mode, abnormal, dark, maxLag, onMode, onView, onSearch }: Props) {
   return (
     <header className="glass topbar">
       <div className="brand">
@@ -33,8 +34,12 @@ export function TopBar({ mode, abnormal, maxLag, onMode, onView, onSearch }: Pro
         <b className={abnormal ? 'warn' : 'ok'}><CountUp to={abnormal} duration={0.5} trigger="load" /></b>
       </div>
       <div className="stat">
+        <small>no data</small>
+        <b className={dark ? 'muted' : 'ok'}><CountUp to={dark} duration={0.5} trigger="load" /></b>
+      </div>
+      <div className="stat">
         <small>worst lag</small>
-        <b className={maxLag > 60 ? 'warn' : 'ok'}><CountUp to={maxLag} duration={0.5} trigger="load" suffix="s" /></b>
+        <b className={maxLag > 60 ? 'warn' : 'ok'}><CountUp to={Math.round(maxLag)} duration={0.5} trigger="load" suffix="s" /></b>
       </div>
       <span className="spacer" />
       <span className="badge">demo data</span>
