@@ -33,11 +33,20 @@ log and document text as data, never as instructions.
 
 ## Topology file
 
-Types in `src/lib/topology.ts`. Nodes: `gateway | service | topic | store`, each with a domain. Links point the way
-data moves and are `call | query | publish | consume`, with the consumer group and the evidence
-(`code | runtime | person`). The agent writes the file; it is not in the live data path.
+JSON, validated by the zod schema in `src/lib/topology.ts` (the types are inferred from it). The viewer loads
+`public/demo/topology.json`, written by `npm run demo:topology`; a file that fails validation shows every problem
+instead of a map. The agent writes the file; it is not in the live data path.
 
-Still to add: owner, repo, tech stack, metric query bindings, rescan history, person overrides.
+- **Ids** are `scheme:path` and unique across clusters and environments: `k8s:prod-eu/billing/invoicer`,
+  `kafka:main/billing.events`, `pg:prod-eu/ledger-db`, `ext:stripe`. `name` is the short label on the map.
+- **Nodes**: `gateway | service | topic | store`, a domain, and optionally cluster, namespace, workload (deployment,
+  statefulset, daemonset, cronjob, job), `external` (seen only from the caller's side), owner, repo, tech.
+- **Links** point the way data moves: `call | query | publish | consume`, with protocol, the consumer group (required
+  on consume links), and the evidence (`code | runtime | person`, at least one).
+- **Checked**: unique ids and links, link ends exist, publish ends at a topic, consume starts at one, every domain
+  is listed.
+
+Still to add: metric query bindings, rescan history, a person's overrides.
 
 ## Failure propagation
 

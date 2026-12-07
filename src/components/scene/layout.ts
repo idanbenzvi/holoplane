@@ -1,5 +1,4 @@
-import { LAYERS } from '../../lib/demo.ts';
-import type { Topology, TopoNode } from '../../lib/topology.ts';
+import { LAYERS, type Topology, type TopoNode } from '../../lib/topology.ts';
 
 export const LIFT = 4; // floor spacing in structure mode
 export const lerp = (a: number, b: number, k: number) => a + (b - a) * k;

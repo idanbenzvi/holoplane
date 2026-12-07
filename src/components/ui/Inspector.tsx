@@ -1,7 +1,7 @@
 import { motion } from 'motion/react';
 import { DURATION, FAULTS, clockText } from '../../lib/demo.ts';
 import { COLOR, deployedBy, isBad, lagSeconds, level, severity } from '../../lib/health.ts';
-import { isAsync, reach, type Topology } from '../../lib/topology.ts';
+import { isAsync, nameOf, nodeById, reach, type Topology } from '../../lib/topology.ts';
 import SpotlightCard from '../reactbits/SpotlightCard.tsx';
 
 function Metric({ label, value }: { label: string; value: string }) {
@@ -14,7 +14,7 @@ function Metric({ label, value }: { label: string; value: string }) {
 }
 
 export function Inspector({ topo, id, t, onSelect, onClose }: { topo: Topology; id: string; t: number; onSelect: (id: string) => void; onClose: () => void }) {
-  const node = topo.nodes.find((n) => n.id === id)!;
+  const node = nodeById(topo, id);
   const s = severity(id, t);
   const fault = FAULTS[id];
   const seed = [...id].reduce((a, c) => a + c.charCodeAt(0), 0);
@@ -33,8 +33,10 @@ export function Inspector({ topo, id, t, onSelect, onClose }: { topo: Topology; 
   return (
     <motion.aside className="glass right" initial={{ x: 40, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: 40, opacity: 0 }}>
       <button className="close" onClick={onClose} aria-label="Close">×</button>
-      <h2>{node.domain} · {node.kind}</h2>
-      <h1>{id}</h1>
+      <h2>{node.domain} · {node.external ? 'external ' : ''}{node.workload ?? node.kind}</h2>
+      <h1>{node.name}</h1>
+      <small className="node-id">{id}</small>
+      {(node.owner || node.tech) && <small>{[node.owner, node.tech?.join(', ')].filter(Boolean).join(' · ')}</small>}
       <span className="chip" style={{ color: COLOR[level(id, t)] }}>{isBad(id, t) ? fault.symptom : 'normal'}</span>
       {deploy && <span className="chip chip-warn">◆ {deploy.text} {clockText(deploy.at)}</span>}
 
@@ -50,7 +52,7 @@ export function Inspector({ topo, id, t, onSelect, onClose }: { topo: Topology; 
       {!chain.some((c) => isBad(c.x, t)) && <p className="quiet">Nothing abnormal on this path.</p>}
       {chain.filter((c) => isBad(c.x, t)).map(({ x, tag }) => (
         <button key={x} className="chain" onClick={() => onSelect(x)}>
-          <span style={{ color: COLOR[level(x, t)] }}>{tag} {x}</span>
+          <span style={{ color: COLOR[level(x, t)] }}>{tag} {nameOf(topo, x)}</span>
           <span className="bar">
             <i style={{ left: `${(FAULTS[x].onset / DURATION) * 100}%`, right: `${100 - (t / DURATION) * 100}%`, background: COLOR[level(x, t)] }} />
             <u style={{ left: `${(t / DURATION) * 100}%` }} />
@@ -63,9 +65,9 @@ export function Inspector({ topo, id, t, onSelect, onClose }: { topo: Topology; 
         const other = l.from === id ? l.to : l.from;
         return (
           <button key={`${l.from}>${l.to}`} className="link" onClick={() => onSelect(other)}>
-            <span>{l.from === id ? '→' : '←'} {other}</span>
+            <span>{l.from === id ? '→' : '←'} {nameOf(topo, other)}</span>
             <small>
-              {l.kind}{isAsync(l) ? ' · async' : ''}
+              {l.kind}{l.protocol ? ` · ${l.protocol}` : ''}{l.group ? ` · group ${l.group}` : ''}{isAsync(l) ? ' · async' : ''}
               {l.kind === 'consume' && <em className={lagSeconds(l, t) > 60 ? 'warn' : ''}> · {lagSeconds(l, t)}s behind</em>}
               {!l.evidence.includes('runtime') && <em className="warn"> · code only, not seen running</em>}
             </small>

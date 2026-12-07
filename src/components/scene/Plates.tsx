@@ -2,7 +2,7 @@ import { Html } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import { EdgesGeometry, PlaneGeometry, type Group, type LineBasicMaterial, type MeshBasicMaterial } from 'three';
-import { LAYERS } from '../../lib/demo.ts';
+import { LAYERS } from '../../lib/topology.ts';
 import { LIFT, lerp, morph, type Layout } from './layout.ts';
 
 function Plate({ position, width, depth, show }: { position: [number, number, number]; width: number; depth: number; show: (spread: number) => number }) {

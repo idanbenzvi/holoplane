@@ -1,7 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
-import { DURATION, FAULTS, demoTopology } from '../lib/demo.ts';
+import { DURATION, FAULTS } from '../lib/demo.ts';
 import { isBad, lagSeconds, origins } from '../lib/health.ts';
+import { nameOf, parseTopology, type Topology } from '../lib/topology.ts';
 import type { View } from './scene/Rig.tsx';
 import { Scene } from './scene/Scene.tsx';
 import { Inspector } from './ui/Inspector.tsx';
@@ -12,8 +13,33 @@ import { TopBar, type Mode } from './ui/TopBar.tsx';
 
 const NOTIFY_AT = 3; // affected nodes before a notification is raised
 
+const SOURCE = `${import.meta.env.BASE_URL}demo/topology.json`;
+
+/** Loads and validates the topology file, then shows the console. */
 export default function App() {
-  const topo = useMemo(demoTopology, []);
+  const [topo, setTopo] = useState<Topology | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  useEffect(() => {
+    fetch(SOURCE)
+      .then((r) => {
+        if (!r.ok) throw new Error(`${SOURCE}: ${r.status} ${r.statusText}`);
+        return r.json();
+      })
+      .then((json) => setTopo(parseTopology(json)))
+      .catch((e: Error) => setFailure(e.message));
+  }, []);
+  if (topo) return <Console topo={topo} />;
+  return (
+    <main className="app">
+      <div className={`glass notice ${failure ? 'notice-error' : ''}`} role={failure ? 'alert' : 'status'}>
+        <h2>{failure ? 'Could not load the topology' : 'Loading topology'}</h2>
+        {failure && <pre>{failure}</pre>}
+      </div>
+    </main>
+  );
+}
+
+function Console({ topo }: { topo: Topology }) {
   const initial = useMemo(() => new URLSearchParams(location.hash.slice(1)), []);
   const [mode, setMode] = useState<Mode>(initial.get('mode') === 'incident' ? 'incident' : 'structure');
   const [t, setT] = useState(Number(initial.get('t') ?? 18));
@@ -84,7 +110,7 @@ export default function App() {
         {alert && (
           <motion.div role="alert" className="glass toast" initial={{ y: 24, opacity: 0, x: '-50%' }} animate={{ y: 0, opacity: 1, x: '-50%' }} exit={{ y: 24, opacity: 0, x: '-50%' }}>
             <span className="pulse pulse-crit" />
-            <span><b>{alert.id}</b> {FAULTS[alert.id].symptom}, {alert.affected} affected</span>
+            <span><b>{nameOf(topo, alert.id)}</b> {FAULTS[alert.id].symptom}, {alert.affected} affected</span>
             <button className="btn" onClick={() => { setMode('incident'); setSelected(alert.id); setDismissed(alert.id); }}>Show</button>
             <button className="close" aria-label="Dismiss" onClick={() => setDismissed(alert.id)}>×</button>
           </motion.div>

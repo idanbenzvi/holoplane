@@ -1,0 +1,2870 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-07T14:00:00Z",
+  "source": "demo",
+  "environment": "prod-eu (invented)",
+  "domains": [
+    "Identity",
+    "Billing",
+    "Fulfilment",
+    "Catalog",
+    "Support",
+    "Analytics"
+  ],
+  "nodes": [
+    {
+      "id": "pg:prod-eu/users-db",
+      "name": "users-db",
+      "kind": "store",
+      "domain": "Identity",
+      "owner": "team-identity",
+      "tech": [
+        "pg"
+      ]
+    },
+    {
+      "id": "redis:prod-eu/session-cache",
+      "name": "session-cache",
+      "kind": "store",
+      "domain": "Identity",
+      "owner": "team-identity",
+      "tech": [
+        "redis"
+      ]
+    },
+    {
+      "id": "s3:prod-eu/audit-store",
+      "name": "audit-store",
+      "kind": "store",
+      "domain": "Identity",
+      "owner": "team-identity",
+      "tech": [
+        "s3"
+      ]
+    },
+    {
+      "id": "pg:prod-eu/consent-db",
+      "name": "consent-db",
+      "kind": "store",
+      "domain": "Identity",
+      "owner": "team-identity",
+      "tech": [
+        "pg"
+      ]
+    },
+    {
+      "id": "pg:prod-eu/keys-vault",
+      "name": "keys-vault",
+      "kind": "store",
+      "domain": "Identity",
+      "owner": "team-identity",
+      "tech": [
+        "pg"
+      ]
+    },
+    {
+      "id": "pg:prod-eu/ledger-db",
+      "name": "ledger-db",
+      "kind": "store",
+      "domain": "Billing",
+      "owner": "team-billing",
+      "tech": [
+        "pg"
+      ]
+    },
+    {
+      "id": "s3:prod-eu/invoice-store",
+      "name": "invoice-store",
+      "kind": "store",
+      "domain": "Billing",
+      "owner": "team-billing",
+      "tech": [
+        "s3"
+      ]
+    },
+    {
+      "id": "redis:prod-eu/rates-cache",
+      "name": "rates-cache",
+      "kind": "store",
+      "domain": "Billing",
+      "owner": "team-billing",
+      "tech": [
+        "redis"
+      ]
+    },
+    {
+      "id": "pg:prod-eu/tax-db",
+      "name": "tax-db",
+      "kind": "store",
+      "domain": "Billing",
+      "owner": "team-billing",
+      "tech": [
+        "pg"
+      ]
+    },
+    {
+      "id": "pg:prod-eu/payouts-db",
+      "name": "payouts-db",
+      "kind": "store",
+      "domain": "Billing",
+      "owner": "team-billing",
+      "tech": [
+        "pg"
+      ]
+    },
+    {
+      "id": "pg:prod-eu/orders-db",
+      "name": "orders-db",
+      "kind": "store",
+      "domain": "Fulfilment",
+      "owner": "team-fulfilment",
+      "tech": [
+        "pg"
+      ]
+    },
+    {
+      "id": "pg:prod-eu/stock-db",
+      "name": "stock-db",
+      "kind": "store",
+      "domain": "Fulfilment",
+      "owner": "team-fulfilment",
+      "tech": [
+        "pg"
+      ]
+    },
+    {
+      "id": "redis:prod-eu/carrier-cache",
+      "name": "carrier-cache",
+      "kind": "store",
+      "domain": "Fulfilment",
+      "owner": "team-fulfilment",
+      "tech": [
+        "redis"
+      ]
+    },
+    {
+      "id": "pg:prod-eu/returns-db",
+      "name": "returns-db",
+      "kind": "store",
+      "domain": "Fulfilment",
+      "owner": "team-fulfilment",
+      "tech": [
+        "pg"
+      ]
+    },
+    {
+      "id": "s3:prod-eu/route-store",
+      "name": "route-store",
+      "kind": "store",
+      "domain": "Fulfilment",
+      "owner": "team-fulfilment",
+      "tech": [
+        "s3"
+      ]
+    },
+    {
+      "id": "pg:prod-eu/product-db",
+      "name": "product-db",
+      "kind": "store",
+      "domain": "Catalog",
+      "owner": "team-catalog",
+      "tech": [
+        "pg"
+      ]
+    },
+    {
+      "id": "es:prod-eu/search-index",
+      "name": "search-index",
+      "kind": "store",
+      "domain": "Catalog",
+      "owner": "team-catalog",
+      "tech": [
+        "es"
+      ]
+    },
+    {
+      "id": "s3:prod-eu/media-store",
+      "name": "media-store",
+      "kind": "store",
+      "domain": "Catalog",
+      "owner": "team-catalog",
+      "tech": [
+        "s3"
+      ]
+    },
+    {
+      "id": "redis:prod-eu/price-cache",
+      "name": "price-cache",
+      "kind": "store",
+      "domain": "Catalog",
+      "owner": "team-catalog",
+      "tech": [
+        "redis"
+      ]
+    },
+    {
+      "id": "pg:prod-eu/reviews-db",
+      "name": "reviews-db",
+      "kind": "store",
+      "domain": "Catalog",
+      "owner": "team-catalog",
+      "tech": [
+        "pg"
+      ]
+    },
+    {
+      "id": "pg:prod-eu/tickets-db",
+      "name": "tickets-db",
+      "kind": "store",
+      "domain": "Support",
+      "owner": "team-support",
+      "tech": [
+        "pg"
+      ]
+    },
+    {
+      "id": "es:prod-eu/kb-index",
+      "name": "kb-index",
+      "kind": "store",
+      "domain": "Support",
+      "owner": "team-support",
+      "tech": [
+        "es"
+      ]
+    },
+    {
+      "id": "s3:prod-eu/chat-store",
+      "name": "chat-store",
+      "kind": "store",
+      "domain": "Support",
+      "owner": "team-support",
+      "tech": [
+        "s3"
+      ]
+    },
+    {
+      "id": "pg:prod-eu/crm-db",
+      "name": "crm-db",
+      "kind": "store",
+      "domain": "Support",
+      "owner": "team-support",
+      "tech": [
+        "pg"
+      ]
+    },
+    {
+      "id": "s3:prod-eu/attachments",
+      "name": "attachments",
+      "kind": "store",
+      "domain": "Support",
+      "owner": "team-support",
+      "tech": [
+        "s3"
+      ]
+    },
+    {
+      "id": "pg:prod-eu/warehouse",
+      "name": "warehouse",
+      "kind": "store",
+      "domain": "Analytics",
+      "owner": "team-analytics",
+      "tech": [
+        "pg"
+      ]
+    },
+    {
+      "id": "pg:prod-eu/metrics-db",
+      "name": "metrics-db",
+      "kind": "store",
+      "domain": "Analytics",
+      "owner": "team-analytics",
+      "tech": [
+        "pg"
+      ]
+    },
+    {
+      "id": "s3:prod-eu/lake",
+      "name": "lake",
+      "kind": "store",
+      "domain": "Analytics",
+      "owner": "team-analytics",
+      "tech": [
+        "s3"
+      ]
+    },
+    {
+      "id": "s3:prod-eu/feature-store",
+      "name": "feature-store",
+      "kind": "store",
+      "domain": "Analytics",
+      "owner": "team-analytics",
+      "tech": [
+        "s3"
+      ]
+    },
+    {
+      "id": "redis:prod-eu/reports-cache",
+      "name": "reports-cache",
+      "kind": "store",
+      "domain": "Analytics",
+      "owner": "team-analytics",
+      "tech": [
+        "redis"
+      ]
+    },
+    {
+      "id": "kafka:main/auth.events",
+      "name": "auth.events",
+      "kind": "topic",
+      "domain": "Identity",
+      "owner": "team-identity"
+    },
+    {
+      "id": "kafka:main/user.signups",
+      "name": "user.signups",
+      "kind": "topic",
+      "domain": "Identity",
+      "owner": "team-identity"
+    },
+    {
+      "id": "kafka:main/audit.log",
+      "name": "audit.log",
+      "kind": "topic",
+      "domain": "Identity",
+      "owner": "team-identity"
+    },
+    {
+      "id": "kafka:main/consent.changes",
+      "name": "consent.changes",
+      "kind": "topic",
+      "domain": "Identity",
+      "owner": "team-identity"
+    },
+    {
+      "id": "kafka:main/session.revoked",
+      "name": "session.revoked",
+      "kind": "topic",
+      "domain": "Identity",
+      "owner": "team-identity"
+    },
+    {
+      "id": "kafka:main/billing.events",
+      "name": "billing.events",
+      "kind": "topic",
+      "domain": "Billing",
+      "owner": "team-billing"
+    },
+    {
+      "id": "kafka:main/payment.requests",
+      "name": "payment.requests",
+      "kind": "topic",
+      "domain": "Billing",
+      "owner": "team-billing"
+    },
+    {
+      "id": "kafka:main/invoice.ready",
+      "name": "invoice.ready",
+      "kind": "topic",
+      "domain": "Billing",
+      "owner": "team-billing"
+    },
+    {
+      "id": "kafka:main/refunds.requested",
+      "name": "refunds.requested",
+      "kind": "topic",
+      "domain": "Billing",
+      "owner": "team-billing"
+    },
+    {
+      "id": "kafka:main/tax.calculated",
+      "name": "tax.calculated",
+      "kind": "topic",
+      "domain": "Billing",
+      "owner": "team-billing"
+    },
+    {
+      "id": "kafka:main/order.placed",
+      "name": "order.placed",
+      "kind": "topic",
+      "domain": "Fulfilment",
+      "owner": "team-fulfilment"
+    },
+    {
+      "id": "kafka:main/stock.changes",
+      "name": "stock.changes",
+      "kind": "topic",
+      "domain": "Fulfilment",
+      "owner": "team-fulfilment"
+    },
+    {
+      "id": "kafka:main/shipment.planned",
+      "name": "shipment.planned",
+      "kind": "topic",
+      "domain": "Fulfilment",
+      "owner": "team-fulfilment"
+    },
+    {
+      "id": "kafka:main/shipment.status",
+      "name": "shipment.status",
+      "kind": "topic",
+      "domain": "Fulfilment",
+      "owner": "team-fulfilment"
+    },
+    {
+      "id": "kafka:main/returns.opened",
+      "name": "returns.opened",
+      "kind": "topic",
+      "domain": "Fulfilment",
+      "owner": "team-fulfilment"
+    },
+    {
+      "id": "kafka:main/catalog.changes",
+      "name": "catalog.changes",
+      "kind": "topic",
+      "domain": "Catalog",
+      "owner": "team-catalog"
+    },
+    {
+      "id": "kafka:main/index.updates",
+      "name": "index.updates",
+      "kind": "topic",
+      "domain": "Catalog",
+      "owner": "team-catalog"
+    },
+    {
+      "id": "kafka:main/media.uploads",
+      "name": "media.uploads",
+      "kind": "topic",
+      "domain": "Catalog",
+      "owner": "team-catalog"
+    },
+    {
+      "id": "kafka:main/price.changes",
+      "name": "price.changes",
+      "kind": "topic",
+      "domain": "Catalog",
+      "owner": "team-catalog"
+    },
+    {
+      "id": "kafka:main/review.posted",
+      "name": "review.posted",
+      "kind": "topic",
+      "domain": "Catalog",
+      "owner": "team-catalog"
+    },
+    {
+      "id": "kafka:main/ticket.events",
+      "name": "ticket.events",
+      "kind": "topic",
+      "domain": "Support",
+      "owner": "team-support"
+    },
+    {
+      "id": "kafka:main/chat.messages",
+      "name": "chat.messages",
+      "kind": "topic",
+      "domain": "Support",
+      "owner": "team-support"
+    },
+    {
+      "id": "kafka:main/email.outbound",
+      "name": "email.outbound",
+      "kind": "topic",
+      "domain": "Support",
+      "owner": "team-support"
+    },
+    {
+      "id": "kafka:main/csat.responses",
+      "name": "csat.responses",
+      "kind": "topic",
+      "domain": "Support",
+      "owner": "team-support"
+    },
+    {
+      "id": "kafka:main/escalations",
+      "name": "escalations",
+      "kind": "topic",
+      "domain": "Support",
+      "owner": "team-support"
+    },
+    {
+      "id": "kafka:main/clickstream",
+      "name": "clickstream",
+      "kind": "topic",
+      "domain": "Analytics",
+      "owner": "team-analytics"
+    },
+    {
+      "id": "kafka:main/etl.jobs",
+      "name": "etl.jobs",
+      "kind": "topic",
+      "domain": "Analytics",
+      "owner": "team-analytics"
+    },
+    {
+      "id": "kafka:main/export.requests",
+      "name": "export.requests",
+      "kind": "topic",
+      "domain": "Analytics",
+      "owner": "team-analytics"
+    },
+    {
+      "id": "kafka:main/model.scores",
+      "name": "model.scores",
+      "kind": "topic",
+      "domain": "Analytics",
+      "owner": "team-analytics"
+    },
+    {
+      "id": "kafka:main/alerts.raw",
+      "name": "alerts.raw",
+      "kind": "topic",
+      "domain": "Analytics",
+      "owner": "team-analytics"
+    },
+    {
+      "id": "k8s:prod-eu/identity/auth-svc",
+      "name": "auth-svc",
+      "kind": "service",
+      "domain": "Identity",
+      "cluster": "prod-eu",
+      "namespace": "identity",
+      "workload": "deployment",
+      "owner": "team-identity",
+      "tech": [
+        "go"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/identity/profile-svc",
+      "name": "profile-svc",
+      "kind": "service",
+      "domain": "Identity",
+      "cluster": "prod-eu",
+      "namespace": "identity",
+      "workload": "deployment",
+      "owner": "team-identity",
+      "tech": [
+        "kotlin",
+        "spring"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/identity/mailer",
+      "name": "mailer",
+      "kind": "service",
+      "domain": "Identity",
+      "cluster": "prod-eu",
+      "namespace": "identity",
+      "workload": "deployment",
+      "owner": "team-identity",
+      "tech": [
+        "node"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/identity/consent-svc",
+      "name": "consent-svc",
+      "kind": "service",
+      "domain": "Identity",
+      "cluster": "prod-eu",
+      "namespace": "identity",
+      "workload": "deployment",
+      "owner": "team-identity",
+      "tech": [
+        "python"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/identity/session-reaper",
+      "name": "session-reaper",
+      "kind": "service",
+      "domain": "Identity",
+      "cluster": "prod-eu",
+      "namespace": "identity",
+      "workload": "cronjob",
+      "owner": "team-identity",
+      "tech": [
+        "go"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/billing/billing-svc",
+      "name": "billing-svc",
+      "kind": "service",
+      "domain": "Billing",
+      "cluster": "prod-eu",
+      "namespace": "billing",
+      "workload": "deployment",
+      "owner": "team-billing",
+      "tech": [
+        "kotlin",
+        "spring"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/billing/checkout-svc",
+      "name": "checkout-svc",
+      "kind": "service",
+      "domain": "Billing",
+      "cluster": "prod-eu",
+      "namespace": "billing",
+      "workload": "deployment",
+      "owner": "team-billing",
+      "tech": [
+        "node"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/billing/invoicer",
+      "name": "invoicer",
+      "kind": "service",
+      "domain": "Billing",
+      "cluster": "prod-eu",
+      "namespace": "billing",
+      "workload": "deployment",
+      "owner": "team-billing",
+      "tech": [
+        "python"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/billing/refund-svc",
+      "name": "refund-svc",
+      "kind": "service",
+      "domain": "Billing",
+      "cluster": "prod-eu",
+      "namespace": "billing",
+      "workload": "deployment",
+      "owner": "team-billing",
+      "tech": [
+        "go"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/billing/tax-svc",
+      "name": "tax-svc",
+      "kind": "service",
+      "domain": "Billing",
+      "cluster": "prod-eu",
+      "namespace": "billing",
+      "workload": "deployment",
+      "owner": "team-billing",
+      "tech": [
+        "kotlin",
+        "spring"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/billing/fraud-svc",
+      "name": "fraud-svc",
+      "kind": "service",
+      "domain": "Billing",
+      "cluster": "prod-eu",
+      "namespace": "billing",
+      "workload": "deployment",
+      "owner": "team-billing",
+      "tech": [
+        "node"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/billing/dunning-svc",
+      "name": "dunning-svc",
+      "kind": "service",
+      "domain": "Billing",
+      "cluster": "prod-eu",
+      "namespace": "billing",
+      "workload": "cronjob",
+      "owner": "team-billing",
+      "tech": [
+        "python"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/billing/ledger-writer",
+      "name": "ledger-writer",
+      "kind": "service",
+      "domain": "Billing",
+      "cluster": "prod-eu",
+      "namespace": "billing",
+      "workload": "deployment",
+      "owner": "team-billing",
+      "tech": [
+        "go"
+      ]
+    },
+    {
+      "id": "ext:stripe",
+      "name": "stripe",
+      "kind": "service",
+      "domain": "Billing",
+      "external": true
+    },
+    {
+      "id": "k8s:prod-eu/fulfilment/order-svc",
+      "name": "order-svc",
+      "kind": "service",
+      "domain": "Fulfilment",
+      "cluster": "prod-eu",
+      "namespace": "fulfilment",
+      "workload": "deployment",
+      "owner": "team-fulfilment",
+      "tech": [
+        "node"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/fulfilment/stock-svc",
+      "name": "stock-svc",
+      "kind": "service",
+      "domain": "Fulfilment",
+      "cluster": "prod-eu",
+      "namespace": "fulfilment",
+      "workload": "deployment",
+      "owner": "team-fulfilment",
+      "tech": [
+        "python"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/fulfilment/shipment-planner",
+      "name": "shipment-planner",
+      "kind": "service",
+      "domain": "Fulfilment",
+      "cluster": "prod-eu",
+      "namespace": "fulfilment",
+      "workload": "deployment",
+      "owner": "team-fulfilment",
+      "tech": [
+        "go"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/fulfilment/tracking-svc",
+      "name": "tracking-svc",
+      "kind": "service",
+      "domain": "Fulfilment",
+      "cluster": "prod-eu",
+      "namespace": "fulfilment",
+      "workload": "deployment",
+      "owner": "team-fulfilment",
+      "tech": [
+        "kotlin",
+        "spring"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/fulfilment/returns-svc",
+      "name": "returns-svc",
+      "kind": "service",
+      "domain": "Fulfilment",
+      "cluster": "prod-eu",
+      "namespace": "fulfilment",
+      "workload": "deployment",
+      "owner": "team-fulfilment",
+      "tech": [
+        "node"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/catalog/product-svc",
+      "name": "product-svc",
+      "kind": "service",
+      "domain": "Catalog",
+      "cluster": "prod-eu",
+      "namespace": "catalog",
+      "workload": "deployment",
+      "owner": "team-catalog",
+      "tech": [
+        "python"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/catalog/search-indexer",
+      "name": "search-indexer",
+      "kind": "service",
+      "domain": "Catalog",
+      "cluster": "prod-eu",
+      "namespace": "catalog",
+      "workload": "deployment",
+      "owner": "team-catalog",
+      "tech": [
+        "go"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/catalog/media-svc",
+      "name": "media-svc",
+      "kind": "service",
+      "domain": "Catalog",
+      "cluster": "prod-eu",
+      "namespace": "catalog",
+      "workload": "deployment",
+      "owner": "team-catalog",
+      "tech": [
+        "kotlin",
+        "spring"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/catalog/pricing-svc",
+      "name": "pricing-svc",
+      "kind": "service",
+      "domain": "Catalog",
+      "cluster": "prod-eu",
+      "namespace": "catalog",
+      "workload": "deployment",
+      "owner": "team-catalog",
+      "tech": [
+        "node"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/catalog/review-svc",
+      "name": "review-svc",
+      "kind": "service",
+      "domain": "Catalog",
+      "cluster": "prod-eu",
+      "namespace": "catalog",
+      "workload": "deployment",
+      "owner": "team-catalog",
+      "tech": [
+        "python"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/support/ticket-svc",
+      "name": "ticket-svc",
+      "kind": "service",
+      "domain": "Support",
+      "cluster": "prod-eu",
+      "namespace": "support",
+      "workload": "deployment",
+      "owner": "team-support",
+      "tech": [
+        "go"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/support/chat-svc",
+      "name": "chat-svc",
+      "kind": "service",
+      "domain": "Support",
+      "cluster": "prod-eu",
+      "namespace": "support",
+      "workload": "deployment",
+      "owner": "team-support",
+      "tech": [
+        "kotlin",
+        "spring"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/support/notifier",
+      "name": "notifier",
+      "kind": "service",
+      "domain": "Support",
+      "cluster": "prod-eu",
+      "namespace": "support",
+      "workload": "deployment",
+      "owner": "team-support",
+      "tech": [
+        "node"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/support/crm-sync",
+      "name": "crm-sync",
+      "kind": "service",
+      "domain": "Support",
+      "cluster": "prod-eu",
+      "namespace": "support",
+      "workload": "deployment",
+      "owner": "team-support",
+      "tech": [
+        "python"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/support/escalator",
+      "name": "escalator",
+      "kind": "service",
+      "domain": "Support",
+      "cluster": "prod-eu",
+      "namespace": "support",
+      "workload": "deployment",
+      "owner": "team-support",
+      "tech": [
+        "go"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/analytics/ingest-svc",
+      "name": "ingest-svc",
+      "kind": "service",
+      "domain": "Analytics",
+      "cluster": "prod-eu",
+      "namespace": "analytics",
+      "workload": "deployment",
+      "owner": "team-analytics",
+      "tech": [
+        "kotlin",
+        "spring"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/analytics/report-svc",
+      "name": "report-svc",
+      "kind": "service",
+      "domain": "Analytics",
+      "cluster": "prod-eu",
+      "namespace": "analytics",
+      "workload": "deployment",
+      "owner": "team-analytics",
+      "tech": [
+        "node"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/analytics/etl-worker",
+      "name": "etl-worker",
+      "kind": "service",
+      "domain": "Analytics",
+      "cluster": "prod-eu",
+      "namespace": "analytics",
+      "workload": "deployment",
+      "owner": "team-analytics",
+      "tech": [
+        "python"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/analytics/scoring-svc",
+      "name": "scoring-svc",
+      "kind": "service",
+      "domain": "Analytics",
+      "cluster": "prod-eu",
+      "namespace": "analytics",
+      "workload": "deployment",
+      "owner": "team-analytics",
+      "tech": [
+        "go"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/analytics/anomaly-svc",
+      "name": "anomaly-svc",
+      "kind": "service",
+      "domain": "Analytics",
+      "cluster": "prod-eu",
+      "namespace": "analytics",
+      "workload": "deployment",
+      "owner": "team-analytics",
+      "tech": [
+        "kotlin",
+        "spring"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/identity/auth-gw",
+      "name": "auth-gw",
+      "kind": "gateway",
+      "domain": "Identity",
+      "cluster": "prod-eu",
+      "namespace": "identity",
+      "workload": "deployment",
+      "owner": "team-identity",
+      "tech": [
+        "node"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/identity/login-edge",
+      "name": "login-edge",
+      "kind": "gateway",
+      "domain": "Identity",
+      "cluster": "prod-eu",
+      "namespace": "identity",
+      "workload": "deployment",
+      "owner": "team-identity",
+      "tech": [
+        "python"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/identity/sso-edge",
+      "name": "sso-edge",
+      "kind": "gateway",
+      "domain": "Identity",
+      "cluster": "prod-eu",
+      "namespace": "identity",
+      "workload": "deployment",
+      "owner": "team-identity",
+      "tech": [
+        "go"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/identity/account-edge",
+      "name": "account-edge",
+      "kind": "gateway",
+      "domain": "Identity",
+      "cluster": "prod-eu",
+      "namespace": "identity",
+      "workload": "deployment",
+      "owner": "team-identity",
+      "tech": [
+        "kotlin",
+        "spring"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/identity/scim-api",
+      "name": "scim-api",
+      "kind": "gateway",
+      "domain": "Identity",
+      "cluster": "prod-eu",
+      "namespace": "identity",
+      "workload": "deployment",
+      "owner": "team-identity",
+      "tech": [
+        "node"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/billing/pay-gw",
+      "name": "pay-gw",
+      "kind": "gateway",
+      "domain": "Billing",
+      "cluster": "prod-eu",
+      "namespace": "billing",
+      "workload": "deployment",
+      "owner": "team-billing",
+      "tech": [
+        "python"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/billing/checkout-edge",
+      "name": "checkout-edge",
+      "kind": "gateway",
+      "domain": "Billing",
+      "cluster": "prod-eu",
+      "namespace": "billing",
+      "workload": "deployment",
+      "owner": "team-billing",
+      "tech": [
+        "go"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/billing/webhook-gw",
+      "name": "webhook-gw",
+      "kind": "gateway",
+      "domain": "Billing",
+      "cluster": "prod-eu",
+      "namespace": "billing",
+      "workload": "deployment",
+      "owner": "team-billing",
+      "tech": [
+        "kotlin",
+        "spring"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/billing/billing-portal",
+      "name": "billing-portal",
+      "kind": "gateway",
+      "domain": "Billing",
+      "cluster": "prod-eu",
+      "namespace": "billing",
+      "workload": "deployment",
+      "owner": "team-billing",
+      "tech": [
+        "node"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/billing/refund-api",
+      "name": "refund-api",
+      "kind": "gateway",
+      "domain": "Billing",
+      "cluster": "prod-eu",
+      "namespace": "billing",
+      "workload": "deployment",
+      "owner": "team-billing",
+      "tech": [
+        "python"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/fulfilment/orders-edge",
+      "name": "orders-edge",
+      "kind": "gateway",
+      "domain": "Fulfilment",
+      "cluster": "prod-eu",
+      "namespace": "fulfilment",
+      "workload": "deployment",
+      "owner": "team-fulfilment",
+      "tech": [
+        "go"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/fulfilment/tracking-edge",
+      "name": "tracking-edge",
+      "kind": "gateway",
+      "domain": "Fulfilment",
+      "cluster": "prod-eu",
+      "namespace": "fulfilment",
+      "workload": "deployment",
+      "owner": "team-fulfilment",
+      "tech": [
+        "kotlin",
+        "spring"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/fulfilment/carrier-hooks",
+      "name": "carrier-hooks",
+      "kind": "gateway",
+      "domain": "Fulfilment",
+      "cluster": "prod-eu",
+      "namespace": "fulfilment",
+      "workload": "deployment",
+      "owner": "team-fulfilment",
+      "tech": [
+        "node"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/fulfilment/warehouse-api",
+      "name": "warehouse-api",
+      "kind": "gateway",
+      "domain": "Fulfilment",
+      "cluster": "prod-eu",
+      "namespace": "fulfilment",
+      "workload": "deployment",
+      "owner": "team-fulfilment",
+      "tech": [
+        "python"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/fulfilment/returns-edge",
+      "name": "returns-edge",
+      "kind": "gateway",
+      "domain": "Fulfilment",
+      "cluster": "prod-eu",
+      "namespace": "fulfilment",
+      "workload": "deployment",
+      "owner": "team-fulfilment",
+      "tech": [
+        "go"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/catalog/api-gw",
+      "name": "api-gw",
+      "kind": "gateway",
+      "domain": "Catalog",
+      "cluster": "prod-eu",
+      "namespace": "catalog",
+      "workload": "deployment",
+      "owner": "team-catalog",
+      "tech": [
+        "kotlin",
+        "spring"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/catalog/web-edge",
+      "name": "web-edge",
+      "kind": "gateway",
+      "domain": "Catalog",
+      "cluster": "prod-eu",
+      "namespace": "catalog",
+      "workload": "deployment",
+      "owner": "team-catalog",
+      "tech": [
+        "node"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/catalog/cdn",
+      "name": "cdn",
+      "kind": "gateway",
+      "domain": "Catalog",
+      "cluster": "prod-eu",
+      "namespace": "catalog",
+      "workload": "deployment",
+      "owner": "team-catalog",
+      "tech": [
+        "python"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/catalog/search-edge",
+      "name": "search-edge",
+      "kind": "gateway",
+      "domain": "Catalog",
+      "cluster": "prod-eu",
+      "namespace": "catalog",
+      "workload": "deployment",
+      "owner": "team-catalog",
+      "tech": [
+        "go"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/catalog/partner-api",
+      "name": "partner-api",
+      "kind": "gateway",
+      "domain": "Catalog",
+      "cluster": "prod-eu",
+      "namespace": "catalog",
+      "workload": "deployment",
+      "owner": "team-catalog",
+      "tech": [
+        "kotlin",
+        "spring"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/support/help-edge",
+      "name": "help-edge",
+      "kind": "gateway",
+      "domain": "Support",
+      "cluster": "prod-eu",
+      "namespace": "support",
+      "workload": "deployment",
+      "owner": "team-support",
+      "tech": [
+        "node"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/support/chat-gw",
+      "name": "chat-gw",
+      "kind": "gateway",
+      "domain": "Support",
+      "cluster": "prod-eu",
+      "namespace": "support",
+      "workload": "deployment",
+      "owner": "team-support",
+      "tech": [
+        "python"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/support/inbound-mail",
+      "name": "inbound-mail",
+      "kind": "gateway",
+      "domain": "Support",
+      "cluster": "prod-eu",
+      "namespace": "support",
+      "workload": "deployment",
+      "owner": "team-support",
+      "tech": [
+        "go"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/support/agent-console",
+      "name": "agent-console",
+      "kind": "gateway",
+      "domain": "Support",
+      "cluster": "prod-eu",
+      "namespace": "support",
+      "workload": "deployment",
+      "owner": "team-support",
+      "tech": [
+        "kotlin",
+        "spring"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/support/status-page",
+      "name": "status-page",
+      "kind": "gateway",
+      "domain": "Support",
+      "cluster": "prod-eu",
+      "namespace": "support",
+      "workload": "deployment",
+      "owner": "team-support",
+      "tech": [
+        "node"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/analytics/collect-gw",
+      "name": "collect-gw",
+      "kind": "gateway",
+      "domain": "Analytics",
+      "cluster": "prod-eu",
+      "namespace": "analytics",
+      "workload": "deployment",
+      "owner": "team-analytics",
+      "tech": [
+        "python"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/analytics/dash-edge",
+      "name": "dash-edge",
+      "kind": "gateway",
+      "domain": "Analytics",
+      "cluster": "prod-eu",
+      "namespace": "analytics",
+      "workload": "deployment",
+      "owner": "team-analytics",
+      "tech": [
+        "go"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/analytics/export-api",
+      "name": "export-api",
+      "kind": "gateway",
+      "domain": "Analytics",
+      "cluster": "prod-eu",
+      "namespace": "analytics",
+      "workload": "deployment",
+      "owner": "team-analytics",
+      "tech": [
+        "kotlin",
+        "spring"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/analytics/bi-gateway",
+      "name": "bi-gateway",
+      "kind": "gateway",
+      "domain": "Analytics",
+      "cluster": "prod-eu",
+      "namespace": "analytics",
+      "workload": "deployment",
+      "owner": "team-analytics",
+      "tech": [
+        "node"
+      ]
+    },
+    {
+      "id": "k8s:prod-eu/analytics/admin-edge",
+      "name": "admin-edge",
+      "kind": "gateway",
+      "domain": "Analytics",
+      "cluster": "prod-eu",
+      "namespace": "analytics",
+      "workload": "deployment",
+      "owner": "team-analytics",
+      "tech": [
+        "python"
+      ]
+    }
+  ],
+  "links": [
+    {
+      "from": "k8s:prod-eu/identity/auth-gw",
+      "to": "k8s:prod-eu/identity/auth-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/identity/login-edge",
+      "to": "k8s:prod-eu/identity/auth-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/identity/login-edge",
+      "to": "k8s:prod-eu/identity/profile-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/identity/sso-edge",
+      "to": "k8s:prod-eu/identity/auth-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/identity/account-edge",
+      "to": "k8s:prod-eu/identity/profile-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/identity/account-edge",
+      "to": "k8s:prod-eu/identity/consent-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/identity/scim-api",
+      "to": "k8s:prod-eu/identity/profile-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/identity/auth-svc",
+      "to": "pg:prod-eu/users-db",
+      "kind": "query",
+      "protocol": "sql",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/identity/auth-svc",
+      "to": "redis:prod-eu/session-cache",
+      "kind": "query",
+      "protocol": "redis",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/identity/auth-svc",
+      "to": "pg:prod-eu/keys-vault",
+      "kind": "query",
+      "protocol": "sql",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/identity/profile-svc",
+      "to": "pg:prod-eu/users-db",
+      "kind": "query",
+      "protocol": "sql",
+      "evidence": [
+        "code"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/identity/consent-svc",
+      "to": "pg:prod-eu/consent-db",
+      "kind": "query",
+      "protocol": "sql",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/identity/session-reaper",
+      "to": "redis:prod-eu/session-cache",
+      "kind": "query",
+      "protocol": "redis",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/identity/mailer",
+      "to": "s3:prod-eu/audit-store",
+      "kind": "query",
+      "protocol": "s3",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/identity/auth-svc",
+      "to": "kafka:main/auth.events",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/auth.events",
+      "to": "k8s:prod-eu/identity/mailer",
+      "kind": "consume",
+      "group": "mailer",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/identity/profile-svc",
+      "to": "kafka:main/user.signups",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/user.signups",
+      "to": "k8s:prod-eu/identity/mailer",
+      "kind": "consume",
+      "group": "mailer",
+      "protocol": "kafka",
+      "evidence": [
+        "code"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/identity/mailer",
+      "to": "kafka:main/audit.log",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/audit.log",
+      "to": "k8s:prod-eu/analytics/etl-worker",
+      "kind": "consume",
+      "group": "etl-worker",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/identity/consent-svc",
+      "to": "kafka:main/consent.changes",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/consent.changes",
+      "to": "k8s:prod-eu/support/crm-sync",
+      "kind": "consume",
+      "group": "crm-sync",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/identity/auth-svc",
+      "to": "kafka:main/session.revoked",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/session.revoked",
+      "to": "k8s:prod-eu/identity/session-reaper",
+      "kind": "consume",
+      "group": "session-reaper",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/pay-gw",
+      "to": "k8s:prod-eu/billing/billing-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/checkout-edge",
+      "to": "k8s:prod-eu/billing/checkout-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/webhook-gw",
+      "to": "k8s:prod-eu/billing/billing-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/billing-portal",
+      "to": "k8s:prod-eu/billing/invoicer",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/billing-portal",
+      "to": "k8s:prod-eu/billing/billing-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/refund-api",
+      "to": "k8s:prod-eu/billing/refund-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/billing-svc",
+      "to": "pg:prod-eu/ledger-db",
+      "kind": "query",
+      "protocol": "sql",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/billing-svc",
+      "to": "redis:prod-eu/rates-cache",
+      "kind": "query",
+      "protocol": "redis",
+      "evidence": [
+        "code"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/billing-svc",
+      "to": "k8s:prod-eu/billing/tax-svc",
+      "kind": "call",
+      "protocol": "grpc",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/checkout-svc",
+      "to": "k8s:prod-eu/billing/billing-svc",
+      "kind": "call",
+      "protocol": "grpc",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/checkout-svc",
+      "to": "k8s:prod-eu/identity/auth-svc",
+      "kind": "call",
+      "protocol": "grpc",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/invoicer",
+      "to": "s3:prod-eu/invoice-store",
+      "kind": "query",
+      "protocol": "s3",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/invoicer",
+      "to": "pg:prod-eu/ledger-db",
+      "kind": "query",
+      "protocol": "sql",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/refund-svc",
+      "to": "pg:prod-eu/payouts-db",
+      "kind": "query",
+      "protocol": "sql",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/tax-svc",
+      "to": "pg:prod-eu/tax-db",
+      "kind": "query",
+      "protocol": "sql",
+      "evidence": [
+        "code"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/billing-svc",
+      "to": "kafka:main/billing.events",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/billing.events",
+      "to": "k8s:prod-eu/billing/invoicer",
+      "kind": "consume",
+      "group": "invoicer",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/checkout-svc",
+      "to": "kafka:main/payment.requests",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/payment.requests",
+      "to": "k8s:prod-eu/billing/billing-svc",
+      "kind": "consume",
+      "group": "billing-svc",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/invoicer",
+      "to": "kafka:main/invoice.ready",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/invoice.ready",
+      "to": "k8s:prod-eu/identity/mailer",
+      "kind": "consume",
+      "group": "mailer",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/refund-svc",
+      "to": "kafka:main/refunds.requested",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code"
+      ]
+    },
+    {
+      "from": "kafka:main/refunds.requested",
+      "to": "k8s:prod-eu/billing/billing-svc",
+      "kind": "consume",
+      "group": "billing-svc",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/tax-svc",
+      "to": "kafka:main/tax.calculated",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/tax.calculated",
+      "to": "k8s:prod-eu/analytics/report-svc",
+      "kind": "consume",
+      "group": "report-svc",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/checkout-svc",
+      "to": "k8s:prod-eu/billing/fraud-svc",
+      "kind": "call",
+      "protocol": "grpc",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/fraud-svc",
+      "to": "redis:prod-eu/rates-cache",
+      "kind": "query",
+      "protocol": "redis",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/dunning-svc",
+      "to": "s3:prod-eu/invoice-store",
+      "kind": "query",
+      "protocol": "s3",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/dunning-svc",
+      "to": "kafka:main/email.outbound",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code"
+      ]
+    },
+    {
+      "from": "kafka:main/billing.events",
+      "to": "k8s:prod-eu/billing/ledger-writer",
+      "kind": "consume",
+      "group": "ledger-writer",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/ledger-writer",
+      "to": "pg:prod-eu/ledger-db",
+      "kind": "query",
+      "protocol": "sql",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/billing-svc",
+      "to": "ext:stripe",
+      "kind": "call",
+      "protocol": "https",
+      "evidence": [
+        "code",
+        "person"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/billing/refund-svc",
+      "to": "ext:stripe",
+      "kind": "call",
+      "protocol": "https",
+      "evidence": [
+        "code",
+        "person"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/fulfilment/orders-edge",
+      "to": "k8s:prod-eu/fulfilment/order-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/fulfilment/tracking-edge",
+      "to": "k8s:prod-eu/fulfilment/tracking-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/fulfilment/carrier-hooks",
+      "to": "k8s:prod-eu/fulfilment/tracking-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/fulfilment/warehouse-api",
+      "to": "k8s:prod-eu/fulfilment/stock-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/fulfilment/returns-edge",
+      "to": "k8s:prod-eu/fulfilment/returns-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/fulfilment/order-svc",
+      "to": "pg:prod-eu/orders-db",
+      "kind": "query",
+      "protocol": "sql",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/fulfilment/order-svc",
+      "to": "k8s:prod-eu/billing/billing-svc",
+      "kind": "call",
+      "protocol": "grpc",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/fulfilment/order-svc",
+      "to": "k8s:prod-eu/fulfilment/stock-svc",
+      "kind": "call",
+      "protocol": "grpc",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/fulfilment/stock-svc",
+      "to": "pg:prod-eu/stock-db",
+      "kind": "query",
+      "protocol": "sql",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/fulfilment/shipment-planner",
+      "to": "s3:prod-eu/route-store",
+      "kind": "query",
+      "protocol": "s3",
+      "evidence": [
+        "code"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/fulfilment/shipment-planner",
+      "to": "redis:prod-eu/carrier-cache",
+      "kind": "query",
+      "protocol": "redis",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/fulfilment/returns-svc",
+      "to": "pg:prod-eu/returns-db",
+      "kind": "query",
+      "protocol": "sql",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/fulfilment/tracking-svc",
+      "to": "redis:prod-eu/carrier-cache",
+      "kind": "query",
+      "protocol": "redis",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/fulfilment/order-svc",
+      "to": "kafka:main/order.placed",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/order.placed",
+      "to": "k8s:prod-eu/fulfilment/shipment-planner",
+      "kind": "consume",
+      "group": "shipment-planner",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/invoice.ready",
+      "to": "k8s:prod-eu/fulfilment/shipment-planner",
+      "kind": "consume",
+      "group": "shipment-planner",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/fulfilment/stock-svc",
+      "to": "kafka:main/stock.changes",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code"
+      ]
+    },
+    {
+      "from": "kafka:main/stock.changes",
+      "to": "k8s:prod-eu/catalog/product-svc",
+      "kind": "consume",
+      "group": "product-svc",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/fulfilment/shipment-planner",
+      "to": "kafka:main/shipment.planned",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/shipment.planned",
+      "to": "k8s:prod-eu/fulfilment/tracking-svc",
+      "kind": "consume",
+      "group": "tracking-svc",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/fulfilment/tracking-svc",
+      "to": "kafka:main/shipment.status",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/shipment.status",
+      "to": "k8s:prod-eu/support/notifier",
+      "kind": "consume",
+      "group": "notifier",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/fulfilment/returns-svc",
+      "to": "kafka:main/returns.opened",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/returns.opened",
+      "to": "k8s:prod-eu/billing/refund-svc",
+      "kind": "consume",
+      "group": "refund-svc",
+      "protocol": "kafka",
+      "evidence": [
+        "code"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/catalog/api-gw",
+      "to": "k8s:prod-eu/catalog/product-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/catalog/api-gw",
+      "to": "k8s:prod-eu/billing/checkout-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/catalog/web-edge",
+      "to": "k8s:prod-eu/catalog/product-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/catalog/cdn",
+      "to": "k8s:prod-eu/catalog/media-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/catalog/search-edge",
+      "to": "k8s:prod-eu/catalog/product-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/catalog/partner-api",
+      "to": "k8s:prod-eu/catalog/pricing-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/catalog/partner-api",
+      "to": "k8s:prod-eu/catalog/product-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/catalog/product-svc",
+      "to": "pg:prod-eu/product-db",
+      "kind": "query",
+      "protocol": "sql",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/catalog/product-svc",
+      "to": "k8s:prod-eu/catalog/pricing-svc",
+      "kind": "call",
+      "protocol": "grpc",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/catalog/search-indexer",
+      "to": "es:prod-eu/search-index",
+      "kind": "query",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/catalog/media-svc",
+      "to": "s3:prod-eu/media-store",
+      "kind": "query",
+      "protocol": "s3",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/catalog/pricing-svc",
+      "to": "redis:prod-eu/price-cache",
+      "kind": "query",
+      "protocol": "redis",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/catalog/review-svc",
+      "to": "pg:prod-eu/reviews-db",
+      "kind": "query",
+      "protocol": "sql",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/catalog/web-edge",
+      "to": "k8s:prod-eu/catalog/review-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/catalog/product-svc",
+      "to": "kafka:main/catalog.changes",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/catalog.changes",
+      "to": "k8s:prod-eu/catalog/search-indexer",
+      "kind": "consume",
+      "group": "search-indexer",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/catalog/search-indexer",
+      "to": "kafka:main/index.updates",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/index.updates",
+      "to": "k8s:prod-eu/catalog/product-svc",
+      "kind": "consume",
+      "group": "product-svc",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/catalog/media-svc",
+      "to": "kafka:main/media.uploads",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/media.uploads",
+      "to": "k8s:prod-eu/catalog/search-indexer",
+      "kind": "consume",
+      "group": "search-indexer",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/catalog/pricing-svc",
+      "to": "kafka:main/price.changes",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code"
+      ]
+    },
+    {
+      "from": "kafka:main/price.changes",
+      "to": "k8s:prod-eu/catalog/search-indexer",
+      "kind": "consume",
+      "group": "search-indexer",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/catalog/review-svc",
+      "to": "kafka:main/review.posted",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/review.posted",
+      "to": "k8s:prod-eu/analytics/scoring-svc",
+      "kind": "consume",
+      "group": "scoring-svc",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/support/help-edge",
+      "to": "k8s:prod-eu/support/ticket-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/support/chat-gw",
+      "to": "k8s:prod-eu/support/chat-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/support/inbound-mail",
+      "to": "k8s:prod-eu/support/ticket-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/support/agent-console",
+      "to": "k8s:prod-eu/support/ticket-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/support/agent-console",
+      "to": "k8s:prod-eu/support/crm-sync",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/support/status-page",
+      "to": "k8s:prod-eu/support/escalator",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/support/ticket-svc",
+      "to": "pg:prod-eu/tickets-db",
+      "kind": "query",
+      "protocol": "sql",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/support/ticket-svc",
+      "to": "es:prod-eu/kb-index",
+      "kind": "query",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/support/chat-svc",
+      "to": "s3:prod-eu/chat-store",
+      "kind": "query",
+      "protocol": "s3",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/support/crm-sync",
+      "to": "pg:prod-eu/crm-db",
+      "kind": "query",
+      "protocol": "sql",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/support/notifier",
+      "to": "s3:prod-eu/attachments",
+      "kind": "query",
+      "protocol": "s3",
+      "evidence": [
+        "code"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/support/escalator",
+      "to": "pg:prod-eu/tickets-db",
+      "kind": "query",
+      "protocol": "sql",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/support/ticket-svc",
+      "to": "kafka:main/ticket.events",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/ticket.events",
+      "to": "k8s:prod-eu/support/escalator",
+      "kind": "consume",
+      "group": "escalator",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/support/chat-svc",
+      "to": "kafka:main/chat.messages",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/chat.messages",
+      "to": "k8s:prod-eu/support/ticket-svc",
+      "kind": "consume",
+      "group": "ticket-svc",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/support/notifier",
+      "to": "kafka:main/email.outbound",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/email.outbound",
+      "to": "k8s:prod-eu/support/crm-sync",
+      "kind": "consume",
+      "group": "crm-sync",
+      "protocol": "kafka",
+      "evidence": [
+        "code"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/support/ticket-svc",
+      "to": "kafka:main/csat.responses",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/csat.responses",
+      "to": "k8s:prod-eu/analytics/report-svc",
+      "kind": "consume",
+      "group": "report-svc",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/support/escalator",
+      "to": "kafka:main/escalations",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/escalations",
+      "to": "k8s:prod-eu/support/notifier",
+      "kind": "consume",
+      "group": "notifier",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/analytics/collect-gw",
+      "to": "k8s:prod-eu/analytics/ingest-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/analytics/dash-edge",
+      "to": "k8s:prod-eu/analytics/report-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/analytics/export-api",
+      "to": "k8s:prod-eu/analytics/report-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/analytics/bi-gateway",
+      "to": "k8s:prod-eu/analytics/report-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/analytics/admin-edge",
+      "to": "k8s:prod-eu/analytics/anomaly-svc",
+      "kind": "call",
+      "protocol": "http",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/analytics/report-svc",
+      "to": "pg:prod-eu/warehouse",
+      "kind": "query",
+      "protocol": "sql",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/analytics/report-svc",
+      "to": "pg:prod-eu/metrics-db",
+      "kind": "query",
+      "protocol": "sql",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/analytics/report-svc",
+      "to": "redis:prod-eu/reports-cache",
+      "kind": "query",
+      "protocol": "redis",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/analytics/etl-worker",
+      "to": "s3:prod-eu/lake",
+      "kind": "query",
+      "protocol": "s3",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/analytics/etl-worker",
+      "to": "pg:prod-eu/warehouse",
+      "kind": "query",
+      "protocol": "sql",
+      "evidence": [
+        "code"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/analytics/scoring-svc",
+      "to": "s3:prod-eu/feature-store",
+      "kind": "query",
+      "protocol": "s3",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/analytics/anomaly-svc",
+      "to": "pg:prod-eu/metrics-db",
+      "kind": "query",
+      "protocol": "sql",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/analytics/ingest-svc",
+      "to": "kafka:main/clickstream",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/clickstream",
+      "to": "k8s:prod-eu/analytics/etl-worker",
+      "kind": "consume",
+      "group": "etl-worker",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/analytics/report-svc",
+      "to": "kafka:main/export.requests",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/export.requests",
+      "to": "k8s:prod-eu/analytics/etl-worker",
+      "kind": "consume",
+      "group": "etl-worker",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/analytics/etl-worker",
+      "to": "kafka:main/etl.jobs",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code"
+      ]
+    },
+    {
+      "from": "kafka:main/etl.jobs",
+      "to": "k8s:prod-eu/analytics/scoring-svc",
+      "kind": "consume",
+      "group": "scoring-svc",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/analytics/scoring-svc",
+      "to": "kafka:main/model.scores",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/model.scores",
+      "to": "k8s:prod-eu/catalog/product-svc",
+      "kind": "consume",
+      "group": "product-svc",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/analytics/ingest-svc",
+      "to": "kafka:main/alerts.raw",
+      "kind": "publish",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "kafka:main/alerts.raw",
+      "to": "k8s:prod-eu/analytics/anomaly-svc",
+      "kind": "consume",
+      "group": "anomaly-svc",
+      "protocol": "kafka",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    }
+  ]
+}

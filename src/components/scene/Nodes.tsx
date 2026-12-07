@@ -78,7 +78,7 @@ export function Node({ node, slot, t, dim, focus, tagged, named, onSelect, onHov
           metalness={0.25}
           roughness={0.45}
           transparent
-          opacity={opacity * (lv === 'ok' ? 0.82 : 0.9)}
+          opacity={opacity * (node.external ? 0.25 : lv === 'ok' ? 0.82 : 0.9)}
           depthWrite={!dim}
         />
         <lineSegments geometry={shape.geo.edges}>
@@ -92,7 +92,7 @@ export function Node({ node, slot, t, dim, focus, tagged, named, onSelect, onHov
               {deploy && full && <span className="tag-deploy">◆ {deploy.text}</span>}
               <span>
                 {lv !== 'ok' && fault && <b style={{ color }}>{ICON[fault.symptom]} </b>}
-                {full && node.id}
+                {full && node.name}
               </span>
             </div>
           </Html>

@@ -5,7 +5,7 @@ import type { Topology } from '../../lib/topology.ts';
 
 export function Search({ topo, t, onPick, onClose }: { topo: Topology; t: number; onPick: (id: string) => void; onClose: () => void }) {
   const [q, setQ] = useState('');
-  const hits = topo.nodes.filter((n) => n.id.includes(q.toLowerCase())).slice(0, 8);
+  const hits = topo.nodes.filter((n) => n.name.includes(q.toLowerCase()) || n.id.includes(q.toLowerCase())).slice(0, 8);
   return (
     <div className="veil" onClick={onClose}>
       <motion.div className="glass search" initial={{ y: -16, opacity: 0 }} animate={{ y: 0, opacity: 1 }} onClick={(e) => e.stopPropagation()}>
@@ -21,7 +21,7 @@ export function Search({ topo, t, onPick, onClose }: { topo: Topology; t: number
         />
         {hits.map((n) => (
           <button key={n.id} className="link" onClick={() => onPick(n.id)}>
-            <span><b style={{ color: COLOR[level(n.id, t)] }}>● </b>{n.id}</span>
+            <span><b style={{ color: COLOR[level(n.id, t)] }}>● </b>{n.name}</span>
             <small>{n.domain} · {n.kind}</small>
           </button>
         ))}

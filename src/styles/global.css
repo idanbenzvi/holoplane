@@ -94,6 +94,11 @@ kbd { font: 10px var(--font-mono); border: 1px solid var(--rule); border-radius:
 .deploy-mark i { position: absolute; left: 6px; top: 0; font: 10px var(--font-mono); color: var(--amber); white-space: nowrap; }
 .clock { font: 600 17px var(--font-mono); }
 
+.node-id { margin: -4px 0 6px; word-break: break-all; }
+.notice { top: 50%; left: 50%; transform: translate(-50%, -50%); max-width: min(640px, 90vw); padding: 18px 20px; }
+.notice h2 { margin: 0; }
+.notice pre { margin: 12px 0 0; white-space: pre-wrap; font: 12px/1.5 var(--font-mono); color: var(--ink-2); }
+.notice-error { border-color: rgba(255, 77, 109, 0.5); }
 .toast { bottom: 84px; left: 50%; display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 14px; border-color: rgba(255, 77, 109, 0.5); white-space: nowrap; }
 
 .veil { position: absolute; inset: 0; z-index: 30; background: rgba(3, 6, 12, 0.55); }

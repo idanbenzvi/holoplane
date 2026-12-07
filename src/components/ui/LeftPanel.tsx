@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { FAULTS, LAYERS, clockText } from '../../lib/demo.ts';
+import { FAULTS, clockText } from '../../lib/demo.ts';
 import { COLOR, ICON, isBad, level, origins } from '../../lib/health.ts';
-import type { Topology } from '../../lib/topology.ts';
+import { LAYERS, nameOf, type Topology } from '../../lib/topology.ts';
 import type { Mode } from './TopBar.tsx';
 
 interface Props {
@@ -32,7 +32,7 @@ export function LeftPanel({ topo, mode, t, hidden, selected, onLayer, onSelect }
     >
       <span className="row-icon">{ICON[FAULTS[id].symptom]}</span>
       <span>
-        {id}
+        {nameOf(topo, id)}
         <small>{FAULTS[id].symptom} since {clockText(FAULTS[id].onset)}{note}</small>
       </span>
     </motion.button>

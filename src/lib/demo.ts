@@ -1,16 +1,10 @@
 // Invented demo estate and one scripted incident. Nothing here is measured.
-import type { Evidence, LinkKind, Topology, NodeKind } from './topology.ts';
-
-export const LAYERS: { kind: NodeKind; name: string; hint: string }[] = [
-  { kind: 'store', name: 'Stores', hint: 'drum' },
-  { kind: 'topic', name: 'Topics', hint: 'bar' },
-  { kind: 'service', name: 'Services', hint: 'block' },
-  { kind: 'gateway', name: 'Edge', hint: 'octagon pad' },
-];
+// `npm run demo:topology` writes the estate to public/demo/topology.json, which is what the viewer loads.
+import { LAYERS, type Evidence, type LinkKind, type Topology, type TopoNode } from './topology.ts';
 
 const DOMAINS = ['Identity', 'Billing', 'Fulfilment', 'Catalog', 'Support', 'Analytics'];
 
-// per layer (same order as LAYERS), per domain (same order as DOMAINS), five nodes
+// per layer (same order as LAYERS), per domain (same order as DOMAINS)
 const NAMES = [
   [
     'users-db session-cache audit-store consent-db keys-vault', 'ledger-db invoice-store rates-cache tax-db payouts-db',
@@ -23,7 +17,7 @@ const NAMES = [
     'ticket.events chat.messages email.outbound csat.responses escalations', 'clickstream etl.jobs export.requests model.scores alerts.raw',
   ],
   [
-    'auth-svc profile-svc mailer consent-svc session-reaper', 'billing-svc checkout-svc invoicer refund-svc tax-svc',
+    'auth-svc profile-svc mailer consent-svc session-reaper', 'billing-svc checkout-svc invoicer refund-svc tax-svc fraud-svc dunning-svc ledger-writer stripe',
     'order-svc stock-svc shipment-planner tracking-svc returns-svc', 'product-svc search-indexer media-svc pricing-svc review-svc',
     'ticket-svc chat-svc notifier crm-sync escalator', 'ingest-svc report-svc etl-worker scoring-svc anomaly-svc',
   ],
@@ -46,6 +40,8 @@ billing-svc>ledger-db billing-svc>rates-cache billing-svc>tax-svc checkout-svc>b
 refund-svc>payouts-db tax-svc>tax-db
 billing-svc~billing.events billing.events~invoicer checkout-svc~payment.requests payment.requests~billing-svc invoicer~invoice.ready invoice.ready~mailer
 refund-svc~refunds.requested refunds.requested~billing-svc tax-svc~tax.calculated tax.calculated~report-svc
+checkout-svc>fraud-svc fraud-svc>rates-cache dunning-svc>invoice-store dunning-svc~email.outbound billing.events~ledger-writer ledger-writer>ledger-db
+billing-svc>stripe refund-svc>stripe
 
 orders-edge>order-svc tracking-edge>tracking-svc carrier-hooks>tracking-svc warehouse-api>stock-svc returns-edge>returns-svc
 order-svc>orders-db order-svc>billing-svc order-svc>stock-svc stock-svc>stock-db shipment-planner>route-store shipment-planner>carrier-cache returns-svc>returns-db tracking-svc>carrier-cache
@@ -68,23 +64,81 @@ ingest-svc~clickstream clickstream~etl-worker report-svc~export.requests export.
 scoring-svc~model.scores model.scores~product-svc ingest-svc~alerts.raw alerts.raw~anomaly-svc
 `;
 
+const CLUSTER = 'prod-eu';
+const EXTERNAL = new Set(['stripe']);
+const CRONJOBS = new Set(['session-reaper', 'dunning-svc']);
+const TECH = [['go'], ['kotlin', 'spring'], ['node'], ['python']];
+
+function storeScheme(name: string) {
+  if (name.endsWith('-cache')) return 'redis';
+  if (/index$/.test(name)) return 'es';
+  if (/store$|^lake$|attachments/.test(name)) return 's3';
+  return 'pg';
+}
+
+function demoNode(name: string, kind: TopoNode['kind'], domain: string, n: number): TopoNode {
+  const namespace = domain.toLowerCase();
+  if (EXTERNAL.has(name)) return { id: `ext:${name}`, name, kind, domain, external: true };
+  if (kind === 'topic') return { id: `kafka:main/${name}`, name, kind, domain, owner: `team-${namespace}` };
+  if (kind === 'store') {
+    const scheme = storeScheme(name);
+    return { id: `${scheme}:${CLUSTER}/${name}`, name, kind, domain, owner: `team-${namespace}`, tech: [scheme] };
+  }
+  return {
+    id: `k8s:${CLUSTER}/${namespace}/${name}`,
+    name,
+    kind,
+    domain,
+    cluster: CLUSTER,
+    namespace,
+    workload: CRONJOBS.has(name) ? 'cronjob' : 'deployment',
+    owner: `team-${namespace}`,
+    tech: TECH[n % TECH.length],
+  };
+}
+
+const PROTOCOL: Record<string, string> = { pg: 'sql', redis: 'redis', es: 'http', s3: 's3' };
+
 export function demoTopology(): Topology {
+  let n = 0;
   const nodes = NAMES.flatMap((row, l) =>
-    row.flatMap((cell, d) => cell.split(' ').map((id) => ({ id, kind: LAYERS[l].kind, domain: DOMAINS[d] }))),
+    row.flatMap((cell, d) => cell.split(' ').map((name) => demoNode(name, LAYERS[l].kind, DOMAINS[d], n++))),
   );
-  const kindOf = new Map(nodes.map((n) => [n.id, n.kind]));
+  const byName = new Map(nodes.map((node) => [node.name, node]));
   const links = LINKS.trim()
     .split(/\s+/)
     .map((pair, i) => {
-      const [from, to] = pair.split(/[>~]/);
+      const [a, b] = pair.split(/[>~]/).map((name) => {
+        const node = byName.get(name);
+        if (!node) throw new Error(`demo link names an unknown node: ${name}`);
+        return node;
+      });
       const kind: LinkKind = pair.includes('>')
-        ? kindOf.get(to) === 'store' ? 'query' : 'call'
-        : kindOf.get(from) === 'topic' ? 'consume' : 'publish';
-      const evidence: Evidence[] = i % 7 === 3 ? ['code'] : ['code', 'runtime'];
-      return { from, to, kind, evidence, ...(kind === 'consume' ? { group: `${to}.${from}` } : {}) };
+        ? b.kind === 'store' ? 'query' : 'call'
+        : a.kind === 'topic' ? 'consume' : 'publish';
+      const protocol = kind === 'publish' || kind === 'consume' ? 'kafka'
+        : kind === 'query' ? PROTOCOL[b.id.split(':')[0]]
+        : b.external ? 'https' : a.kind === 'gateway' ? 'http' : 'grpc';
+      const evidence: Evidence[] = b.external ? ['code', 'person'] : i % 7 === 3 ? ['code'] : ['code', 'runtime'];
+      // one consumer group per consuming service
+      return { from: a.id, to: b.id, kind, protocol, evidence, ...(kind === 'consume' ? { group: b.name } : {}) };
     });
-  return { version: 1, domains: DOMAINS, nodes, links };
+  return {
+    version: 1,
+    generatedAt: '2026-12-07T14:00:00Z',
+    source: 'demo',
+    environment: 'prod-eu (invented)',
+    domains: DOMAINS,
+    nodes,
+    links,
+  };
 }
+
+/** Demo ids from the short names used in this file. */
+const idOf = (() => {
+  const map = new Map(demoTopology().nodes.map((node) => [node.name, node.id]));
+  return (name: string) => map.get(name) ?? name;
+})();
 
 export type Symptom = 'latency' | 'errors' | 'lag' | 'saturation' | 'stale';
 export interface Fault {
@@ -93,7 +147,7 @@ export interface Fault {
   symptom: Symptom;
 }
 
-export const FAULTS: Record<string, Fault> = {
+const FAULTS_BY_NAME: Record<string, Fault> = {
   'ledger-db': { onset: 8, peak: 1, symptom: 'latency' },
   'billing-svc': { onset: 10, peak: 0.85, symptom: 'latency' },
   invoicer: { onset: 10.5, peak: 0.8, symptom: 'lag' },
@@ -111,6 +165,8 @@ export const FAULTS: Record<string, Fault> = {
   'etl-worker': { onset: 4, peak: 0.5, symptom: 'saturation' },
 };
 
-export const DEPLOY = { at: 6, node: 'ledger-db', text: 'schema migration' };
+export const FAULTS: Record<string, Fault> = Object.fromEntries(Object.entries(FAULTS_BY_NAME).map(([name, f]) => [idOf(name), f]));
+
+export const DEPLOY = { at: 6, node: idOf('ledger-db'), text: 'schema migration' };
 export const DURATION = 30;
 export const clockText = (t: number) => `14:${String(Math.floor(t)).padStart(2, '0')}`;
