@@ -2,10 +2,12 @@ import { Grid } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
 import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
 import { useLayoutEffect, useMemo, useState } from 'react';
+import { ROLE_RANK, type Claim } from '../../lib/findings.ts';
 import { isAbnormal, type HealthMap } from '../../lib/health.ts';
 import { LAYERS, nameOf, nodeById, reach, type Topology } from '../../lib/topology.ts';
 import type { GroupBy, Projection } from '../../lib/view.ts';
 import { Block, Reticle, blockFoot } from './Blocks.tsx';
+import { Mark, Scan, type MarkProps } from './Claims.tsx';
 import { Links, type WireState } from './Links.tsx';
 import { Node, SHAPES } from './Nodes.tsx';
 import { Plates } from './Plates.tsx';
@@ -27,6 +29,9 @@ interface Props {
   selected: string | null;
   hovered: string | null;
   hidden: Set<number>;
+  /** standing claims of the investigation shown, and the node it is checking while it runs */
+  claims: Claim[];
+  checking: string | null;
   shot: Shot;
   insets: [number, number];
   onSelect: (id: string | null) => void;
@@ -34,7 +39,7 @@ interface Props {
   onFold: (group: string) => void;
 }
 
-export function Scene({ topo, incident, health, by, folded, view, roots, changes, selected, hovered, hidden, shot, insets, onSelect, onHover, onFold }: Props) {
+export function Scene({ topo, incident, health, by, folded, view, roots, changes, selected, hovered, hidden, claims, checking, shot, insets, onSelect, onHover, onFold }: Props) {
   // <Html> labels mounted before the canvas connects its events are lost, so wait for it
   const [ready, setReady] = useState(false);
   const [close, setClose] = useState(false);
@@ -83,6 +88,28 @@ export function Scene({ topo, incident, health, by, folded, view, roots, changes
     const [lo, hi] = [Math.min(...xs), Math.max(...xs)];
     return { cx: (lo + hi) / 2, width: Math.max(12, hi - lo + 3) };
   }, [view, lay]);
+
+  // where a node or block stands, for what marks it
+  const footing = (target: string) => {
+    const b = view.blocks.find((x) => x.id === target);
+    const kind = b ? LAYERS[b.layer].kind : nodeById(topo, target).kind;
+    const foot = b ? blockFoot(kind, b.members.length) : SHAPES[kind].foot;
+    const deviation = b ? b.deviation : health.get(target)!.deviation;
+    return { base: SHAPES[kind].h * (b ? 1.25 : 1), deviation: Math.round(deviation * 50) / 50, radius: Math.max(...foot) / 2 + 0.38, dim: b ? blockDim(b.members, b.id) : dim(target) };
+  };
+  // one mark per drawn thing: in a folded block, the strongest claim speaks for the rest
+  const marks = useMemo<MarkProps[]>(() => {
+    const at = new Map<string, Claim[]>();
+    for (const c of claims) {
+      const d = view.drawnAs.get(c.node);
+      if (d) at.set(d, [...(at.get(d) ?? []), c]);
+    }
+    return [...at].map(([target, cs]) => {
+      const top = cs.reduce((a, b) => (ROLE_RANK[b.role] > ROLE_RANK[a.role] ? b : a));
+      return { target, role: top.role, confidence: top.confidence, label: nameOf(topo, top.node) + (cs.length > 1 ? ` +${cs.length - 1}` : ''), ...footing(target) };
+    });
+  }, [claims, view, health, topo, family, hidden, incident]);
+  const scanning = checking ? view.drawnAs.get(checking) : null;
 
   const pick = selected ? view.drawnAs.get(selected) : null;
   const foot = useMemo<[number, number]>(() => {
@@ -147,6 +174,8 @@ export function Scene({ topo, incident, health, by, folded, view, roots, changes
             onOpen={onFold}
           />
         ))}
+      {ready && marks.map((m) => <Mark key={m.target} {...m} />)}
+      {ready && scanning && <Scan key={scanning} target={scanning} {...footing(scanning)} />}
       {ready && pick && <Reticle key={pick} id={pick} foot={foot} />}
       <EffectComposer>
         <Bloom mipmapBlur intensity={0.75} luminanceThreshold={0.38} luminanceSmoothing={0.2} />

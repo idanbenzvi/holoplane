@@ -164,6 +164,13 @@ const idOf = (() => {
 
 export const DURATION = 30;
 
+/** The demo window starts at 14:00 on the day the topology file was written. Times in the API are ISO 8601. */
+const DEMO_START = Date.parse('2026-12-07T14:00:00Z');
+export const isoAt = (m: number) => new Date(DEMO_START + Math.round(m * 60000)).toISOString();
+export const minuteAt = (iso: string) => (Date.parse(iso) - DEMO_START) / 60000;
+/** Where the demo clock stands when the service starts: the incident is under way. It runs in real time to 14:30. */
+export const DEMO_NOW = 20;
+
 interface Fault {
   onset: number; // minute
   peak: number; // 0..1, how far from normal at worst

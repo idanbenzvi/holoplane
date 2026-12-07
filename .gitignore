@@ -5,3 +5,6 @@ dist/
 .env.*
 .DS_Store
 *.log
+holoplane.config.json
+holoplane.config.json.tmp
+data/

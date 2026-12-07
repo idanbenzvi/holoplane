@@ -14,54 +14,77 @@ interface Props {
   lagLevel: Level;
   /** abnormal nodes left out of the incident view */
   outside: number;
+  /** the moment an investigation would ask about */
+  clock: string;
+  service: 'connecting' | 'up' | 'down';
+  investigating: boolean;
+  /** investigations so far, and whether their findings are shown */
+  investigations: number;
+  findingsShown: boolean;
   onShowAll: () => void;
   onMode: (m: Mode) => void;
   onShot: (p: 'iso' | 'top') => void;
   onSearch: () => void;
+  onInvestigate: () => void;
+  onFindings: () => void;
+  onSettings: () => void;
 }
 
-export function TopBar({ mode, abnormal, dark, maxLag, lagLevel, outside, onShowAll, onMode, onShot, onSearch }: Props) {
+export function TopBar(p: Props) {
+  const offline = p.service !== 'up';
+  const why = p.service === 'down' ? 'Needs the Holoplane service, which is not running' : p.service === 'connecting' ? 'Connecting to the Holoplane service' : undefined;
   return (
     <header className="plate plate-frame topbar deploy">
       <div className="brand">
-        <span className={`pulse ${abnormal ? 'pulse-warn' : ''}`} />
+        <span className={`pulse ${p.abnormal ? 'pulse-warn' : ''}`} />
         <ShinyText text="HOLOPLANE" speed={5} color="#aab6c4" shineColor="#ffffff" />
       </div>
       <div className="seg" role="group" aria-label="Mode">
         {(['structure', 'incident'] as const).map((m) => (
-          <button key={m} aria-pressed={mode === m} onClick={() => onMode(m)}>
-            {mode === m && <motion.span layoutId="mode-pill" className="seg-pill" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
+          <button key={m} aria-pressed={p.mode === m} onClick={() => p.onMode(m)}>
+            {p.mode === m && <motion.span layoutId="mode-pill" className="seg-pill" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
             <span>{m === 'structure' ? 'Structure' : 'Incident'}</span>
           </button>
         ))}
       </div>
       <div className="readouts">
         <div className="stat">
-          <b style={{ color: abnormal ? COLOR.warn : COLOR.ok }}><CountUp to={abnormal} duration={0.5} trigger="load" /></b>
+          <b style={{ color: p.abnormal ? COLOR.warn : COLOR.ok }}><CountUp to={p.abnormal} duration={0.5} trigger="load" /></b>
           <small>abnormal</small>
         </div>
         <div className="stat">
-          <b style={{ color: dark ? COLOR.unknown : COLOR.ok }}><CountUp to={dark} duration={0.5} trigger="load" /></b>
+          <b style={{ color: p.dark ? COLOR.unknown : COLOR.ok }}><CountUp to={p.dark} duration={0.5} trigger="load" /></b>
           <small>no data</small>
         </div>
         <div className="stat">
-          <b style={{ color: COLOR[lagLevel] }}><CountUp to={Math.round(maxLag)} duration={0.5} trigger="load" suffix="s" /></b>
+          <b style={{ color: COLOR[p.lagLevel] }}><CountUp to={Math.round(p.maxLag)} duration={0.5} trigger="load" suffix="s" /></b>
           <small>worst lag</small>
         </div>
-        {outside > 0 && (
-          <button className="stat stat-outside" onClick={onShowAll} title="Show every incident">
-            <b><CountUp to={outside} duration={0.4} trigger="load" /></b>
+        {p.outside > 0 && (
+          <button className="stat stat-outside" onClick={p.onShowAll} title="Show every incident">
+            <b><CountUp to={p.outside} duration={0.4} trigger="load" /></b>
             <small>alerts outside this incident</small>
           </button>
         )}
       </div>
       <span className="spacer" />
       <span className="badge">Demo data</span>
-      <button className="btn" onClick={onSearch}>Find <kbd>/</kbd></button>
-      <div className="btn-pair" role="group" aria-label="Camera">
-        <button className="btn" onClick={() => onShot('iso')}>Iso</button>
-        <button className="btn" onClick={() => onShot('top')}>Top</button>
+      <div className="btn-pair" role="group" aria-label="Investigation">
+        <button className="btn btn-claim" disabled={offline || p.investigating} title={why} onClick={p.onInvestigate}>
+          {p.investigating ? 'Investigating…' : `Investigate ${p.clock}`}
+        </button>
+        {p.investigations > 0 && (
+          <button className="btn" aria-pressed={p.findingsShown} onClick={p.onFindings} title={p.findingsShown ? 'Hide findings' : 'Show findings'}>
+            Findings
+          </button>
+        )}
       </div>
+      <button className="btn" onClick={p.onSearch}>Find <kbd>/</kbd></button>
+      <div className="btn-pair" role="group" aria-label="Camera">
+        <button className="btn" onClick={() => p.onShot('iso')}>Iso</button>
+        <button className="btn" onClick={() => p.onShot('top')}>Top</button>
+      </div>
+      <button className="btn btn-icon" onClick={p.onSettings} disabled={offline} title={why ?? 'Service settings'} aria-label="Service settings">⚙</button>
     </header>
   );
 }

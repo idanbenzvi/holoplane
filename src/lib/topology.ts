@@ -110,7 +110,7 @@ export const isAsync = (l: TopoLink) => l.kind === 'publish' || l.kind === 'cons
  * links alike. Not modelled yet: a failing broker does hold up producers. Loops of synchronous calls are not
  * handled either, and would leave `origins` with nothing to report.
  */
-function spread(t: Topology, id: string, dir: 'effects' | 'causes'): string[] {
+export function neighbours(t: Topology, id: string, dir: 'effects' | 'causes'): string[] {
   const out: string[] = [];
   for (const l of t.links) {
     const [cause, effect] = isAsync(l) ? [l.from, l.to] : [l.to, l.from];
@@ -125,7 +125,7 @@ export function reach(t: Topology, id: string, dir: 'effects' | 'causes', throug
   const seen = new Set<string>();
   const queue = [id];
   while (queue.length) {
-    for (const next of spread(t, queue.pop()!, dir)) {
+    for (const next of neighbours(t, queue.pop()!, dir)) {
       if (next !== id && !seen.has(next) && through(next)) {
         seen.add(next);
         queue.push(next);

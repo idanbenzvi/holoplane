@@ -2,15 +2,18 @@
 
 An axonometric monitoring tool for a Kafka-based microservice estate: HUD precision, a game-like map you learn, and
 infographic clarity. Status: the viewer runs on an invented estate and a simulated Grafana and k8s feed, through
-the same health rules the real service will use. Discovery, the service, MCP and notifications are design only.
+the same health rules the real service will use. The service runs (settings, the clock, investigations through a
+scripted demo agent); its metric feed is still the simulation. Discovery, MCP and Slack notifications are design
+only.
 
 ## Parts
 
 ```
  SKILL (run on demand)          SERVICE (always running)         WHO USES IT
- discover → review → write ──▶  topology file                ──▶ viewer (Structure / Incident)
+ discover → review → write ──▶  topology file                ──▶ viewer (Structure / Incident, live or replay)
                                 + metric queries             ──▶ screen and Slack notifications
                                 + incoming alerts            ──▶ MCP ──▶ any agent
+                                + investigation runner  ◀──▶ investigation agent (command or webhook)
 ```
 
 ## Discovery skill
@@ -73,8 +76,9 @@ pods; per consumer group its lag; and recent deploys, migrations and config chan
 - `call`, `query`: a slow target affects its callers.
 - `publish`, `consume`: trouble moves with the data (lag, stale output), not back to the producer.
 - Not modelled yet: a failing broker holding up producers; loops of synchronous calls (they would hide the origin).
-- An origin is an abnormal node with no abnormal possible cause. It is a suggestion, not proof. When a node with no
-  data sits upstream, the origin is marked as uncertain.
+- A chain top is an abnormal node with nothing abnormal upstream. It is a topology fact, not a conclusion: the map
+  never says what went wrong, only an investigation does. The viewer words it that way ("nothing alerting
+  upstream", "12 alerting downstream"). When a node with no data sits upstream, the chain top is marked uncertain.
 
 ## Viewer
 
@@ -86,6 +90,57 @@ pods; per consumer group its lag; and recent deploys, migrations and config chan
 - The chassis (panels, plates, normal links and traffic) is steel and white. Cyan, amber, rose and grey appear only
   for state, and hazard stripes only for critical. A deploy or a drift is never drawn in a state colour.
 - The selection is marked by corner brackets that close in on it. The radar (ReactBits) shows while the file loads.
+
+## Time: live and replay
+
+- The view is live by default: it shows the service's current state and follows its clock.
+- Picking a moment on the timeline, or opening a link with `t=`, is a replay. It is marked so it cannot pass for
+  live: corner brackets frame the map, a tag says "Replay of 14:12, 8 min before now", the timeline marks now, and
+  `l` or "Back to live" returns. Play replays towards now and rejoins live when it gets there.
+- The timeline draws only what has happened; the time after now is hatched.
+- History for a real replay: Grafana range queries for metrics; kube-state-metrics for pods and restarts (the k8s
+  API keeps events for about an hour); Grafana's alert state history; and the topology file as it was, so each
+  discovery run must keep its version. The demo's clock starts at 14:20 when the service starts and runs in real
+  time to 14:30.
+
+## Investigations
+
+Facts are what the service reads: alerts firing, k8s state, distance from the mean, deploys. Findings are what an
+agent concludes. They never mix: findings are drawn in their own colour (violet, which never means state) and never
+change a node's colour, height or label. Contract: `src/lib/findings.ts`.
+
+- **Starting one**: on request (Investigate, about the moment shown), or also by rule when the settings say so: a
+  critical notification whose chain top no investigation from the last 30 minutes covers. A rule decides when; the
+  agent only explains. One runs at a time.
+- **Request** (to the agent): id, question, the moment and a 30-minute window, who asked (a person or the rule),
+  what is alerting at that moment, the chain tops, and where the topology file is.
+- **Answer**: JSON lines. `step` (what it is checking, optionally a node), `claim` (a node, a role of cause,
+  contributing, effect or ruled-out, a confidence, a summary, and at least one piece of evidence: source, text,
+  and the query or link that shows it), `event` (its timeline), and `done` with a summary. A claim without evidence,
+  or about a node that is not on the map, is refused and listed as a problem, not dropped silently. Evidence links
+  must be http or https.
+- **Runners**: a command, spawned without a shell, reading the request on stdin and writing lines to stdout; or a
+  webhook, which gets the request with a callback URL and a one-time token, and posts its lines back. The demo
+  runner is `scripts/demo-investigator.mjs`. A run past the time limit is stopped.
+- **On the map**: while it runs, a sweeping ring shows the node being checked. Each claim gets a ring (double for
+  the cause, dashed for effects); cause, contributing and ruled-out also get a label over the node's own. A folded
+  block shows its strongest claim. Claimed nodes stay in the incident-only view; ruled-out ones do not join it.
+- **Elsewhere**: the right panel lists the claims by role with their evidence; the inspector shows the claim about
+  the selected node; the agent's timeline gets its own lane under the facts, and clicking an entry replays that
+  moment. A person accepts or rejects each claim; a rejected claim leaves the map. Investigations are kept in
+  `data/investigations.json`.
+
+## Service and settings
+
+- `npm run dev` runs the service inside the dev server; `npm run build && npm start` runs it alone and serves the
+  built viewer. Without a service the viewer still runs, with its own clock and no investigations.
+- Settings live in `holoplane.config.json` (or `HOLOPLANE_CONFIG`). The dialog changes only when investigations
+  start, which configured runner they use, and the time limit. Runners and sources change in the file by hand, so a
+  browser cannot make the service run a command or send a token elsewhere. Tokens are never in the file: it names
+  the environment variable that holds each.
+- One service per data folder (`data/`, or `HOLOPLANE_DATA`): a second one runs read-only.
+- No sign-in yet, so keep the service on localhost. Writes must be JSON, which a page on another site cannot send
+  without a CORS preflight the service never grants.
 
 ## Views
 
@@ -113,19 +168,25 @@ opens the same view.
 
 ## MCP tools
 
-`get_state(service)`, `get_dependencies(service, direction)`, `what_changed(since)`, `explain_incident(time)`,
-`propose_correction(link)` (queued for a person).
+For agents to query Holoplane: `get_state(service, at)`, `get_dependencies(service, direction)`,
+`what_changed(since)`, `get_investigation(id)`, `propose_correction(link)` (queued for a person). An investigation
+agent can use these to read facts at the moment it was asked about. Starting an investigation goes the other way,
+through a runner (above): MCP lets an agent call Holoplane, not Holoplane start an agent.
 
 ## Build order
 
 1. Topology file schema (done: validated JSON, namespaced ids)
 2. Discovery skill on one domain
-3. Viewer on real metrics (health rules and views done, fed by a simulation)
-4. MCP server
-5. Notifications
+3. Viewer on real metrics (health rules, views, live and replay done, fed by a simulation)
+4. Investigations (contract, runners, settings and the overlay done, with a scripted demo agent; next: wire the
+   real investigation skill as a webhook or command runner)
+5. MCP server
+6. Notifications
 
 ## Open questions
 
 - Which sources can be read: repos, cluster, Kafka, Grafana, Coralogix?
 - One company's system, or a product for other teams?
 - Mean alone treats ordinary variation as drift. Next step: the standard deviation over the same window.
+- The investigation skill runs on another system: a webhook runner fits, if that system can post back to the
+  service. Otherwise a command runner that calls it.

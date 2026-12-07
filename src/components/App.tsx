@@ -1,17 +1,21 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { DURATION, demoEvents, demoSnapshot } from '../lib/demo.ts';
-import { assess, isAbnormal, origins, type Level } from '../lib/health.ts';
+import { DURATION, demoEvents, demoSnapshot, minuteAt } from '../lib/demo.ts';
+import { claimedNodes, standing, type TimelineEntry } from '../lib/findings.ts';
+import { assess, clockText, isAbnormal, notifiable, origins, type Level } from '../lib/health.ts';
 import { nameOf, nodeById, parseTopology, type Topology } from '../lib/topology.ts';
 import { groupNames, groupOf, project, type GroupBy, type View } from '../lib/view.ts';
 import Radar from './reactbits/Radar.tsx';
 import type { Shot } from './scene/Rig.tsx';
 import { Scene } from './scene/Scene.tsx';
+import { InvestigationPanel } from './ui/Findings.tsx';
 import { Inspector } from './ui/Inspector.tsx';
 import { LeftPanel } from './ui/LeftPanel.tsx';
 import { Search } from './ui/Search.tsx';
+import { SettingsDialog } from './ui/Settings.tsx';
 import { Timeline } from './ui/Timeline.tsx';
 import { TopBar, type Mode } from './ui/TopBar.tsx';
+import { useService } from './useService.ts';
 
 const SOURCE = `${import.meta.env.BASE_URL}demo/topology.json`;
 const STILL = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -67,7 +71,8 @@ function readHash(topo: Topology) {
   const names = new Set(groupNames(topo, by));
   return {
     mode: (p.get('mode') === 'incident' ? 'incident' : 'structure') as Mode,
-    t: Math.min(DURATION, Math.max(0, Number(p.get('t') ?? 18) || 0)),
+    /** a moment in the address is a replay; without one the view is live */
+    replay: p.has('t') ? Math.min(DURATION, Math.max(0, Number(p.get('t')) || 0)) : null,
     selected: topo.nodes.find((n) => n.id === p.get('sel'))?.id ?? null,
     view: {
       by,
@@ -79,8 +84,14 @@ function readHash(topo: Topology) {
 
 function Console({ topo }: { topo: Topology }) {
   const initial = useMemo(() => readHash(topo), [topo]);
+  const service = useService();
   const [mode, setMode] = useState<Mode>(initial.mode);
-  const [t, setT] = useState(initial.t);
+  // Live by default: the clock follows the service's. A moment picked on the timeline is a replay, marked as one.
+  const clockNow = () => Math.min(DURATION, service.clock.current.minute + (performance.now() - service.clock.current.at) / 60000);
+  const [now, setNow] = useState(clockNow);
+  const [replay, setReplay] = useState<number | null>(initial.replay !== null && initial.replay < clockNow() ? initial.replay : null);
+  const live = replay === null;
+  const t = replay ?? now;
   const [selected, setSelected] = useState<string | null>(initial.selected);
   const [view, setView] = useState<View>(initial.view);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -89,6 +100,27 @@ function Console({ topo }: { topo: Topology }) {
   const [playing, setPlaying] = useState(false);
   const [searching, setSearching] = useState(false);
   const [dismissed, setDismissed] = useState(new Set<string>());
+  const [shownId, setShownId] = useState<string | null>(null);
+  const [findingsShown, setFindingsShown] = useState(true);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(clockNow()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  useEffect(() => {
+    if (!notice) return;
+    const id = setTimeout(() => setNotice(null), 7000);
+    return () => clearTimeout(id);
+  }, [notice]);
+
+  // the investigation shown: the one picked, else the newest; hiding findings hides it everywhere
+  const investigation = service.investigations.find((i) => i.id === shownId) ?? service.investigations[0] ?? null;
+  const findings = findingsShown ? investigation : null;
+  const claims = useMemo(() => standing(findings), [findings]);
+  const running = service.investigations.find((i) => i.status === 'running') ?? null;
+  const checking = findings?.status === 'running' ? (findings.steps.at(-1)?.node ?? null) : null;
 
   // the demo stands in for the service: one snapshot of Grafana and k8s per moment
   const snap = useMemo(() => demoSnapshot(topo, t), [topo, t]);
@@ -104,9 +136,10 @@ function Console({ topo }: { topo: Topology }) {
 
   // Selecting an origin narrows the incident view to its incident; anything else shows every incident.
   const chosen = selected && rootIds.has(selected) ? [selected] : [...rootIds];
+  const keep = useMemo(() => [...(selected ? [selected] : []), ...claimedNodes(findings)], [selected, findings]);
   const projection = useMemo(
-    () => project(topo, view, health, [...rootIds], chosen, selected),
-    [topo, view, health, rootIds, selected],
+    () => project(topo, view, health, [...rootIds], chosen, keep),
+    [topo, view, health, rootIds, keep],
   );
   const folded = useMemo(() => new Set(view.folded[view.by]), [view]);
 
@@ -134,28 +167,39 @@ function Console({ topo }: { topo: Topology }) {
   const regroup = (by: GroupBy) => setView((v) => ({ ...v, by }));
   const incidentOnly = (on: boolean) => setView((v) => ({ ...v, incidentOnly: on }));
 
+  // playing replays towards now, and joins live when it gets there
   useEffect(() => {
     if (!playing) return;
-    const id = setInterval(() => setT((v) => Math.min(DURATION, v + 0.15)), 100);
+    const id = setInterval(() => setReplay((v) => (v === null || v + 0.15 >= clockNow() ? null : v + 0.15)), 100);
     return () => clearInterval(id);
   }, [playing]);
-  useEffect(() => { if (t >= DURATION) setPlaying(false); }, [t]);
+  useEffect(() => { if (live) setPlaying(false); }, [live]);
+  const goLive = () => { setReplay(null); setPlaying(false); };
+
+  const investigate = () => {
+    service
+      .investigate(t)
+      .then((inv) => { setShownId(inv.id); setFindingsShown(true); setSelected(null); })
+      .catch((e: Error) => setNotice(`The investigation did not start. ${e.message}`));
+  };
+  const act = (p: Promise<unknown>) => p.catch((e: Error) => setNotice(e.message));
 
   useEffect(() => {
-    const p = new URLSearchParams({ mode, t: t.toFixed(0) });
+    const p = new URLSearchParams({ mode });
+    if (replay !== null) p.set('t', replay.toFixed(1));
     if (selected) p.set('sel', selected);
     if (view.by !== 'domain') p.set('by', TEAM_PARAM[view.by]);
     if (view.folded[view.by].length) p.set('fold', view.folded[view.by].join(','));
     if (view.incidentOnly) p.set('only', 'incident');
     history.replaceState(null, '', `#${p}`);
-  }, [mode, Math.floor(t), selected, view]);
+  }, [mode, replay === null ? null : Math.round(replay * 10), selected, view]);
 
   // an edited or pasted address in an open tab
   useEffect(() => {
     const apply = () => {
       const h = readHash(topo);
       setMode(h.mode);
-      setT(h.t);
+      setReplay(h.replay !== null && h.replay < clockNow() ? h.replay : null);
       setSelected(h.selected);
       setView(h.view);
     };
@@ -169,6 +213,7 @@ function Console({ topo }: { topo: Topology }) {
       if (e.key === 'm') setMode((m) => (m === 'structure' ? 'incident' : 'structure'));
       if (e.key === 'g') setView((v) => ({ ...v, by: v.by === 'domain' ? 'owner' : 'domain' }));
       if (e.key === 'i') setView((v) => ({ ...v, incidentOnly: !v.incidentOnly }));
+      if (e.key === 'l') { setReplay(null); setPlaying(false); }
       if (e.key === '/') { e.preventDefault(); setSearching(true); }
       if (e.key === 'Escape') { setSearching(false); setSelected(null); }
     };
@@ -176,6 +221,7 @@ function Console({ topo }: { topo: Topology }) {
     return () => window.removeEventListener('keydown', key);
   }, []);
 
+  const insets: [number, number] = [280, selected || findings ? 352 : 12];
   const levels = [...health.values()];
   const abnormal = levels.filter(isAbnormal).length;
   const dark = levels.filter((h) => h.level === 'unknown').length;
@@ -185,12 +231,12 @@ function Console({ topo }: { topo: Topology }) {
   const lagLevel: Level = lagAlerts.some((a) => a.severity === 'critical') ? 'crit' : lagAlerts.length ? 'warn' : 'ok';
   // One message per origin, when what makes it abnormal is critical: a critical Grafana alert or a k8s failure.
   // A rule decides, never a model. Warnings stay on the map.
-  const notify = roots.filter((o) => health.get(o.id)!.level === 'crit' && !dismissed.has(o.id));
+  const notify = notifiable(roots, health).filter((o) => !dismissed.has(o.id));
   const alert = notify[0];
   const dismiss = (id: string) => setDismissed((d) => new Set(d).add(id));
 
   return (
-    <>
+    <div className="console" style={{ '--timeline-h': findings ? '88px' : '70px' } as React.CSSProperties}>
       <Scene
         topo={topo}
         incident={mode === 'incident'}
@@ -203,8 +249,10 @@ function Console({ topo }: { topo: Topology }) {
         selected={selected}
         hovered={hovered}
         hidden={hidden}
+        claims={claims}
+        checking={checking}
         shot={shot}
-        insets={[280, selected ? 352 : 12]}
+        insets={insets}
         onSelect={select}
         onHover={setHovered}
         onFold={fold}
@@ -216,10 +264,18 @@ function Console({ topo }: { topo: Topology }) {
         maxLag={maxLag}
         lagLevel={lagLevel}
         outside={projection.outside.length}
+        clock={clockText(t)}
+        service={service.status}
+        investigating={!!running}
+        investigations={service.investigations.length}
+        findingsShown={findingsShown}
         onShowAll={() => setSelected(null)}
         onMode={setMode}
         onShot={(preset) => setShot((s) => ({ preset, nonce: s.nonce + 1 }))}
         onSearch={() => setSearching(true)}
+        onInvestigate={investigate}
+        onFindings={() => { setFindingsShown((s) => !s); if (!findingsShown) setSelected(null); }}
+        onSettings={() => setSettingsOpen(true)}
       />
       <LeftPanel
         topo={topo}
@@ -237,24 +293,87 @@ function Console({ topo }: { topo: Topology }) {
         onIncidentOnly={incidentOnly}
         onLayer={(l) => setHidden((h) => { const next = new Set(h); next.delete(l) || next.add(l); return next; })}
       />
-      <AnimatePresence>
-        {selected && <Inspector key="inspector" topo={topo} id={selected} health={health} snap={snap} onSelect={select} onClose={() => setSelected(null)} />}
+      <AnimatePresence mode="wait">
+        {selected ? (
+          <Inspector
+            key="inspector"
+            topo={topo}
+            id={selected}
+            health={health}
+            snap={snap}
+            finding={findings ? { agent: findings.agent, claim: findings.claims.find((c) => c.node === selected) ?? null } : null}
+            onReview={(node, r) => findings && act(service.review(findings.id, node, r))}
+            onSelect={select}
+            onClose={() => setSelected(null)}
+          />
+        ) : (
+          findings && (
+            <InvestigationPanel
+              key="findings"
+              topo={topo}
+              investigations={service.investigations}
+              shown={findings}
+              onShow={setShownId}
+              onSelect={select}
+              onReview={(node, r) => act(service.review(findings.id, node, r))}
+              onStop={() => act(service.stop(findings.id))}
+              onClose={() => setFindingsShown(false)}
+            />
+          )
+        )}
       </AnimatePresence>
+      {replay !== null && (
+        <>
+          <div className="replay-frame" style={{ left: insets[0] + 4, right: insets[1] + 4 }} aria-hidden="true"><i /><i /><i /><i /></div>
+          <div className="plate replay-tag" role="status" style={{ left: `calc(${insets[0]}px + (100% - ${insets[0] + insets[1]}px) / 2)` }}>
+            <span>
+              Replay of {clockText(replay)}, {Math.max(1, Math.round(now - replay))} min before now
+              {findings && Math.abs(minuteAt(findings.request.at) - replay) >= 1 && <em className="replay-note">findings are about {clockText(minuteAt(findings.request.at))}</em>}
+            </span>
+            <button className="btn btn-small" onClick={goLive}>Back to live</button>
+          </div>
+        </>
+      )}
+      {notice && <p className="plate notice-line" role="alert">{notice}</p>}
+      {settingsOpen && service.settings && (
+        <SettingsDialog
+          settings={service.settings}
+          configPath={service.configPath}
+          problem={service.settingsProblem}
+          onSave={service.saveSettings}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
       <AnimatePresence>
         {alert && (
           <motion.div key={alert.id} role="alert" className="plate toast" initial={{ y: 24, opacity: 0, x: '-50%' }} animate={{ y: 0, opacity: 1, x: '-50%' }} exit={{ y: 24, opacity: 0, x: '-50%' }}>
             <span className="hazard" aria-hidden="true" />
             <span>
-              <b>{nameOf(topo, alert.id)}</b> {health.get(alert.id)!.cause}, {alert.affected} affected
+              <b>{nameOf(topo, alert.id)}</b> {health.get(alert.id)!.cause}, {alert.affected} alerting downstream
               {notify.length > 1 && <small className="toast-more">and {notify.length - 1} more</small>}
             </span>
             <button className="btn" onClick={() => { setMode('incident'); select(alert.id); dismiss(alert.id); }}>Show</button>
+            {service.status === 'up' && (
+              <button className="btn btn-claim" disabled={!!running} onClick={() => { investigate(); dismiss(alert.id); }}>{running ? 'Investigating…' : 'Investigate'}</button>
+            )}
             <button className="close" aria-label="Dismiss" onClick={() => dismiss(alert.id)}>×</button>
           </motion.div>
         )}
       </AnimatePresence>
-      <Timeline history={trend} events={events} t={t} playing={playing} onTime={(v) => { setT(v); setPlaying(false); }} onPlay={() => { if (t >= DURATION) setT(0); setPlaying((p) => !p); }} />
+      <Timeline
+        history={trend}
+        events={events}
+        t={t}
+        now={now}
+        live={live}
+        playing={playing}
+        lane={findings ? { agent: findings.agent, from: minuteAt(findings.request.window.from), to: minuteAt(findings.request.window.to), entries: findings.timeline } : null}
+        onTime={(v) => { setReplay(v); setPlaying(false); }}
+        onLive={goLive}
+        onPlay={() => { if (live) setReplay(0); setPlaying((p) => !p); }}
+        onEntry={(e: TimelineEntry) => { const m = minuteAt(e.at); setReplay(m < now ? m : null); setPlaying(false); if (e.node) select(e.node); }}
+      />
       {searching && <Search topo={topo} health={health} onClose={() => setSearching(false)} onPick={(id) => { select(id); setSearching(false); }} />}
-    </>
+    </div>
   );
 }

@@ -86,12 +86,12 @@ export interface Projection {
 }
 
 /**
- * Project the topology through a view. `origins` are all current origins, `chosen` the ones the incident view
- * follows, and `keep` (the selection) is always drawn.
+ * Project the topology through a view. `origins` are all current chain tops, `chosen` the ones the incident view
+ * follows, and `keep` is always in it: the selection, and nodes an investigation's standing claims name.
  */
-export function project(t: Topology, view: View, health: HealthMap, origins: string[], chosen: string[], keep: string | null): Projection {
+export function project(t: Topology, view: View, health: HealthMap, origins: string[], chosen: string[], keep: string[] = []): Projection {
   const focus = view.incidentOnly ? incidentNodes(t, health, chosen) : null;
-  if (focus && keep) focus.add(keep);
+  if (focus) for (const id of keep) focus.add(id);
   const touched = new Set(focus ? t.nodes.filter((n) => focus.has(n.id)).map((n) => groupOf(n, view.by)) : []);
   const explicit = new Set(view.folded[view.by]);
   const autoFolded = new Set(focus ? groupNames(t, view.by).filter((g) => !touched.has(g) && !explicit.has(g)) : []);

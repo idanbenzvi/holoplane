@@ -1,7 +1,9 @@
 import { motion } from 'motion/react';
 import { DURATION } from '../../lib/demo.ts';
 import { COLOR, SIGNAL, SYMPTOM, clockText, distance, isAbnormal, type Alert, type HealthMap, type Signal, type Snapshot } from '../../lib/health.ts';
+import type { Claim, Review } from '../../lib/findings.ts';
 import { isAsync, nameOf, nodeById, reach, type Topology } from '../../lib/topology.ts';
+import { ClaimCard } from './Findings.tsx';
 import SpotlightCard from '../reactbits/SpotlightCard.tsx';
 
 const SEGMENTS = 12; // four per doubling: the meter reads 2×, 4×, 8× at its thirds
@@ -32,11 +34,14 @@ interface Props {
   id: string;
   health: HealthMap;
   snap: Snapshot;
+  /** the investigation shown, and its claim about this node if it made one */
+  finding: { agent: string; claim: Claim | null } | null;
+  onReview: (node: string, review: Review) => void;
   onSelect: (id: string) => void;
   onClose: () => void;
 }
 
-export function Inspector({ topo, id, health, snap, onSelect, onClose }: Props) {
+export function Inspector({ topo, id, health, snap, finding, onReview, onSelect, onClose }: Props) {
   const node = nodeById(topo, id);
   const h = health.get(id)!;
   const bad = (x: string) => isAbnormal(health.get(x));
@@ -66,6 +71,13 @@ export function Inspector({ topo, id, health, snap, onSelect, onClose }: Props) 
           {changes.map((e) => <span key={e.at} className="chip chip-change">◆ {e.text} {clockText(e.at)}</span>)}
         </div>
 
+        {finding?.claim && (
+          <section className="finding">
+            <h2>Finding by {finding.agent}</h2>
+            <ClaimCard topo={topo} claim={finding.claim} onReview={(r) => onReview(id, r)} />
+          </section>
+        )}
+
         {h.level === 'unknown' && <p className="quiet">No data from Grafana or k8s. Shown as unknown, not as healthy.</p>}
         {h.level === 'ok' && h.deviation > 0.2 && (
           <p className="quiet">Drifting from its Grafana mean, but no alert rule is firing. If this matters, it needs a rule.</p>
@@ -94,7 +106,7 @@ export function Inspector({ topo, id, health, snap, onSelect, onClose }: Props) 
           </>
         )}
 
-        <h2>Connected trouble, by start time</h2>
+        <h2>Alerting on the same path, by start time</h2>
         {chain.length === 0 && <p className="quiet">Nothing abnormal on this path.</p>}
         {chain.map(({ x, tag }) => {
           const hx = health.get(x)!;
@@ -108,7 +120,7 @@ export function Inspector({ topo, id, health, snap, onSelect, onClose }: Props) 
             </button>
           );
         })}
-        {chain.length > 0 && <p className="quiet key">↓ possible cause · ↑ affected</p>}
+        {chain.length > 0 && <p className="quiet key">↓ alerting upstream · ↑ alerting downstream. Order in time is a hint, not a cause: only an investigation says what went wrong.</p>}
 
         <h2>Direct links</h2>
         {direct.map((l) => {

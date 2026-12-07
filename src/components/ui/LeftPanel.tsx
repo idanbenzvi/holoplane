@@ -81,7 +81,7 @@ export function LeftPanel({ topo, mode, health, roots, view, folded, groups, hid
         <button className="field switch" role="switch" aria-checked={view.incidentOnly} onClick={() => onIncidentOnly(!view.incidentOnly)}>
           <span>
             Incident only
-            <small>{!view.incidentOnly ? 'Show everything' : alone ? `Only ${nameOf(topo, alone)} and what it affects` : roots.length ? `Every incident (${roots.length})` : 'No incident right now'}</small>
+            <small>{!view.incidentOnly ? 'Show everything' : alone ? `Only ${nameOf(topo, alone)} and what alerts downstream of it` : roots.length ? `Every incident (${roots.length})` : 'No incident right now'}</small>
           </span>
           <i aria-hidden="true"><u /></i>
         </button>
@@ -108,13 +108,13 @@ export function LeftPanel({ topo, mode, health, roots, view, folded, groups, hid
           </>
         ) : (
           <>
-            <h2>Possible origins <em className="num">{roots.length}</em></h2>
+            <h2>Nothing alerting upstream <em className="num">{roots.length}</em></h2>
             {!roots.length && <p className="quiet">No alert firing.</p>}
             {view.incidentOnly && roots.length > 1 && <p className="quiet hint-line">Select one to show its incident alone.</p>}
             <AnimatePresence>
-              {roots.map((r) => row(r.id, ` · ${r.affected} affected${r.uncertain ? ' · data missing upstream' : ''}`))}
+              {roots.map((r) => row(r.id, ` · ${r.affected} alerting downstream${r.uncertain ? ' · data missing upstream' : ''}`))}
             </AnimatePresence>
-            {effects.length > 0 && <h2>Effects <em className="num">{effects.length}</em></h2>}
+            {effects.length > 0 && <h2>Alerting downstream <em className="num">{effects.length}</em></h2>}
             <AnimatePresence>{effects.map((n) => row(n.id, ''))}</AnimatePresence>
             {dark.length > 0 && (
               <>
@@ -125,7 +125,7 @@ export function LeftPanel({ topo, mode, health, roots, view, folded, groups, hid
           </>
         )}
         <p className="keys">
-          <kbd>m</kbd> mode <kbd>g</kbd> group <kbd>i</kbd> incident <kbd>/</kbd> find <kbd>shift</kbd> drag to pan
+          <kbd>m</kbd> mode <kbd>g</kbd> group <kbd>i</kbd> incident <kbd>l</kbd> live <kbd>/</kbd> find <kbd>shift</kbd> drag to pan
         </p>
       </div>
     </aside>

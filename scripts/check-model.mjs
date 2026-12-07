@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { layout } from '../src/components/scene/layout.ts';
-import { demoSnapshot, demoTopology, FAULTS } from '../src/lib/demo.ts';
-import { assess, assessNode, isAbnormal, origins } from '../src/lib/health.ts';
+import { demoSnapshot, demoTopology, FAULTS, isoAt, minuteAt } from '../src/lib/demo.ts';
+import { demoInvestigation } from '../src/lib/demo-investigation.ts';
+import { apply, claimedNodes, InvestigationRequest, RunnerLine } from '../src/lib/findings.ts';
+import { assess, assessNode, isAbnormal, notifiable, origins } from '../src/lib/health.ts';
+import { edit, parseSettings } from '../src/lib/settings.ts';
 import { parseTopology, reach } from '../src/lib/topology.ts';
 import { groupNames, groupOf, NO_OWNER, project } from '../src/lib/view.ts';
 
@@ -83,16 +86,16 @@ const view = (over = {}) => ({ by: 'domain', folded: { domain: [], owner: [] }, 
 const named = (p, id) => p.drawnAs.get(id) === id || p.blocks.some((b) => b.origins.includes(id));
 
 const ledger = byName('ledger-db');
-const alone = project(topo, view({ incidentOnly: true }), h20, roots20, [ledger], null);
+const alone = project(topo, view({ incidentOnly: true }), h20, roots20, [ledger]);
 assert.equal(alone.focus.size, 13, 'ledger-db and the 12 it affects');
 for (const id of alone.focus) assert.equal(alone.drawnAs.get(id), id, `${name(id)} is in the incident but not drawn`);
 assert.deepEqual(alone.outside.map(name), ['etl-worker'], 'the other incident is counted, not dropped');
 assert(roots20.every((id) => named(alone, id)), 'every origin stays named');
-assert.equal(project(topo, view({ incidentOnly: true }), h20, roots20, [ledger], byName('cdn')).drawnAs.get(byName('cdn')), byName('cdn'), 'the selection is always drawn');
-assert.deepEqual(project(topo, view({ incidentOnly: true }), h20, roots20, roots20, null).outside, [], 'every incident shows everything abnormal');
+assert.equal(project(topo, view({ incidentOnly: true }), h20, roots20, [ledger], [byName('cdn')]).drawnAs.get(byName('cdn')), byName('cdn'), 'the selection is always drawn');
+assert.deepEqual(project(topo, view({ incidentOnly: true }), h20, roots20, roots20).outside, [], 'every incident shows everything abnormal');
 
 for (const by of ['domain', 'owner']) {
-  const all = project(topo, view({ by, folded: { domain: topo.domains, owner: teams } }), h20, roots20, roots20, null);
+  const all = project(topo, view({ by, folded: { domain: topo.domains, owner: teams } }), h20, roots20, roots20);
   assert(roots20.every((id) => named(all, id)), `folding by ${by} hides an origin`);
   for (const id of topo.nodes.map((n) => n.id).filter(bad)) {
     const b = all.blocks.find((x) => x.members.includes(id));
@@ -119,4 +122,51 @@ for (const [t, by, narrow] of [[topo, 'domain', []], [crowded, 'domain', []], [t
     assert.equal(spots.size, drawn.length, `overlapping nodes (${by}, ${narrow.length} folded, ${mode})`);
   }
 }
-console.log('model ok:', topo.nodes.length, 'nodes,', topo.links.length, 'links,', teams.length, 'teams; origins at 14:20:', origins(topo, h20).map((o) => `${name(o.id)} (${o.affected} affected)`).join(', '));
+// investigations: findings are claims with evidence, kept apart from facts, and they agree with the map
+const ask = (m) => InvestigationRequest.parse({
+  version: 1, id: 'test', question: 'q', at: isoAt(m), window: { from: isoAt(0), to: isoAt(m) }, trigger: 'person', alerting: [], chainTops: [], topology: {},
+});
+assert.equal(minuteAt(isoAt(12.5)), 12.5);
+const fold = (m) => {
+  let inv = { id: 'test', request: ask(m), runner: 'demo', agent: 'demo', status: 'running', startedAt: '', finishedAt: null, steps: [], claims: [], timeline: [], summary: null, problems: [] };
+  for (const line of demoInvestigation(topo, ask(m))) inv = apply(inv, RunnerLine.parse(line), (x) => ids.has(x));
+  return inv;
+};
+const inv20 = fold(20);
+assert.equal(inv20.status, 'done');
+assert.deepEqual(inv20.problems, []);
+const role = (n) => inv20.claims.find((c) => c.node === byName(n))?.role;
+assert.equal(role('ledger-db'), 'cause');
+assert.equal(role('etl-worker'), 'ruled-out', 'the unrelated chain top is ruled out, not blamed');
+assert.equal(role('ledger-writer'), 'effect', 'an agent may name a node no rule watches');
+assert.equal(h20.get(byName('ledger-writer')).level, 'ok', 'and that finding leaves its state alone');
+const downstream = [...reach(topo, ledger, 'effects', bad)];
+for (const id of downstream) assert(inv20.claims.some((c) => c.node === id), `${name(id)} alerts downstream of ledger-db but has no claim`);
+assert(inv20.claims.every((c) => c.evidence.length > 0));
+assert(inv20.timeline.every((e, i, a) => i === 0 || e.at >= a[i - 1].at), 'the agent timeline is in time order');
+assert(inv20.timeline.every((e) => minuteAt(e.at) <= 20), 'an investigation does not see past its moment');
+assert(!claimedNodes(inv20).includes(byName('etl-worker')), 'a ruled-out node does not join the incident view');
+const kept = project(topo, view({ incidentOnly: true }), h20, roots20, [ledger], claimedNodes(inv20));
+assert.equal(kept.drawnAs.get(byName('ledger-writer')), byName('ledger-writer'), 'claimed nodes stay in the incident view');
+assert.equal(fold(7).claims.map((c) => `${name(c.node)}:${c.role}`).join(), 'etl-worker:cause', 'before ledger-db alerts, only etl-worker is explained');
+assert.equal(fold(2).claims.length, 0, 'nothing alerting, nothing claimed');
+assert.deepEqual(notifiable(origins(topo, h20), h20).map((o) => name(o.id)), ['ledger-db'], 'only critical chain tops notify');
+// the runner protocol refuses what it cannot check
+const base = { ...fold(20), status: 'running' };
+assert.match(apply(base, RunnerLine.parse({ type: 'step', text: 'x', node: 'k8s:prod-eu/x/ghost' }), (x) => ids.has(x)).problems.at(-1), /not on the map/);
+assert.throws(() => RunnerLine.parse({ type: 'claim', node: ledger, role: 'cause', confidence: 'high', summary: 's', evidence: [] }));
+assert.throws(() => RunnerLine.parse({ type: 'claim', node: ledger, role: 'cause', confidence: 'high', summary: 's', evidence: [{ source: 'grafana', text: 't', url: 'javascript:alert(1)' }] }), 'evidence links are http or https only');
+assert.match(apply(inv20, RunnerLine.parse({ type: 'done', summary: 's' }), () => true).problems.at(-1), /after the investigation ended/);
+const again = apply(base, RunnerLine.parse({ type: 'claim', node: ledger, role: 'effect', confidence: 'low', summary: 's', evidence: [{ source: 'grafana', text: 't' }] }), () => true);
+assert.equal(again.claims.filter((c) => c.node === ledger).length, 1, 'a later claim about a node replaces the earlier one');
+
+// settings: the dialog changes when and with which runner, never the runners or the sources
+const defaults = parseSettings({});
+assert.equal(defaults.investigations.start, 'on-request', 'investigations start on request unless the settings say otherwise');
+const edited = edit(defaults, { investigations: { start: 'on-critical' }, runners: { x: { kind: 'command', command: ['sh'] } }, sources: { grafana: { url: 'https://elsewhere' } } });
+assert.equal(edited.investigations.start, 'on-critical');
+assert.deepEqual(Object.keys(edited.runners), ['demo']);
+assert.equal(edited.sources.grafana.url, '');
+assert.throws(() => edit(defaults, { investigations: { runner: 'nope' } }), /no runner named nope/);
+
+console.log('model ok:', topo.nodes.length, 'nodes,', topo.links.length, 'links,', teams.length, 'teams; chain tops at 14:20:', origins(topo, h20).map((o) => `${name(o.id)} (${o.affected} alerting downstream)`).join(', '), `; investigation at 14:20: ${inv20.claims.length} claims`);

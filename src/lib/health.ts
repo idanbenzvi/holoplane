@@ -124,8 +124,9 @@ export type HealthMap = Map<string, Health>;
 export const isAbnormal = (h: Health | undefined) => h?.level === 'warn' || h?.level === 'crit';
 
 /**
- * Abnormal nodes with no abnormal possible cause, most affected first. A suggestion, not proof. The walk towards
- * causes also passes through nodes with no data; an origin with one of those upstream is marked `uncertain`.
+ * Chain tops: abnormal nodes with nothing abnormal upstream, most alerting downstream first. A topology fact, not a
+ * conclusion: only an investigation says what went wrong. The walk upstream also passes through nodes with no data;
+ * a chain top with one of those upstream is marked `uncertain`.
  */
 export function origins(topo: Topology, health: HealthMap) {
   const bad = (id: string) => isAbnormal(health.get(id));
@@ -137,6 +138,12 @@ export function origins(topo: Topology, health: HealthMap) {
     .map((o) => ({ id: o.id, affected: reach(topo, o.id, 'effects', bad).size, uncertain: o.upstream.some(dark) }))
     .sort((a, b) => b.affected - a.affected);
 }
+
+/**
+ * The notification rule: one message per chain top whose own state is critical (a critical Grafana alert or a k8s
+ * failure). Warnings stay on the map. A rule decides, never a model.
+ */
+export const notifiable = (tops: ReturnType<typeof origins>, health: HealthMap) => tops.filter((o) => health.get(o.id)?.level === 'crit');
 
 /** Minutes as a wall-clock label for the demo window. */
 export const clockText = (t: number) => `14:${String(Math.floor(t)).padStart(2, '0')}`;
