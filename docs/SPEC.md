@@ -1,6 +1,6 @@
 # Holoplane design
 
-An axonometric monitoring tool for a Kafka-based microservice estate: HUD precision, a game-like map you learn, and
+An axonometric monitoring tool for a microservice estate that talks over HTTP, Kafka and queues such as SQS: HUD precision, a game-like map you learn, and
 infographic clarity. Status: the viewer runs on an invented estate and a simulated Grafana and k8s feed, through
 the same health rules the real service will use. The service runs (settings, the clock, investigations through a
 scripted demo agent or Claude Code, and MCP tools for the agent of a running investigation); its metric feed is
@@ -43,11 +43,16 @@ JSON, validated by the zod schema in `src/lib/topology.ts` (the types are inferr
 instead of a map. The agent writes the file; it is not in the live data path.
 
 - **Ids** are `scheme:path` and unique across clusters and environments: `k8s:prod-eu/billing/invoicer`,
-  `kafka:main/billing.events`, `pg:prod-eu/ledger-db`, `ext:stripe`. `name` is the short label on the map.
+  `kafka:main/billing.events`, `sqs:eu-west-1/email-outbound`, `pg:prod-eu/ledger-db`, `ext:stripe`. For a store
+  the scheme is its engine; for a topic node, its transport (`kafka`, `sqs`, `rabbitmq`…). `name` is the short label.
 - **Nodes**: `gateway | service | topic | store`, a domain, and optionally cluster, namespace, workload (deployment,
-  statefulset, daemonset, cronjob, job), `external` (seen only from the caller's side), owner, repo, tech.
-- **Links** point the way data moves: `call | query | publish | consume`, with protocol, the consumer group (required
-  on consume links), and the evidence (`code | runtime | person`, at least one).
+  statefulset, daemonset, cronjob, job), owner, repo, tech, and two different things that can be outside the
+  cluster: `external` is someone else's (a payment provider), seen only from the caller's side; `managed` names the
+  cloud service that runs it for us (`AWS RDS`, `AWS SQS`, `AWS S3`), and its health comes from that provider's
+  metrics like any node's. A `topic` node is any channel a broker holds: a Kafka topic, or a queue.
+- **Links** point the way data moves: `call` (an HTTP request) and `query` (to a store) are synchronous; `publish`
+  and `consume` go through Kafka or a queue. Each has its protocol, the consumer group (required on links that
+  consume from Kafka; queues have none), and the evidence (`code | runtime | person`, at least one).
 - **Checked**: unique ids and links, link ends exist, publish ends at a topic, consume starts at one, every domain
   is listed.
 
@@ -55,7 +60,7 @@ Still to add: metric query bindings, rescan history, a person's overrides.
 
 ## Health
 
-What counts as an incident: failing or missing pods, restart loops, Kafka consumer lag, and latency, errors, message
+What counts as an incident: failing or missing pods, restart loops, consumer lag, and latency, errors, message
 rates or CPU far from normal. Rules live in `src/lib/health.ts`.
 
 - **Normal is the Grafana mean** of each signal. Proposed window: the same hour of the week over the last four weeks,
@@ -67,15 +72,21 @@ rates or CPU far from normal. Rules live in `src/lib/health.ts`.
   rollout with fewer pods ready than desired is not an incident unless a rule says so.
 - **No data is unknown**, grey with a `?`, listed separately, never green.
 - **Drifting without an alert** (tall but cyan) is shown as such: a node that may need an alert rule.
-- **Consumer lag** is seconds behind per consumer group, against that group's mean.
+- **Consumer lag** is seconds behind and messages waiting, against the mean. Kafka keeps it per consumer group; a
+  queue (SQS, RabbitMQ) has one backlog its readers share, so its lag is the queue's: the age of its oldest message.
+- **Link rates**: per link, requests or messages a minute against the mean, from the callers' and brokers' metrics.
+  A link to a node Grafana does not scrape has no data, shown as such, never as zero.
 
 What the service pushes is the `Snapshot` type: per node its signals with their means, the alerts firing, and its
-pods; per consumer group its lag; and recent deploys, migrations and config changes.
+pods; per consumer group or queue its lag; per link its rate; and recent deploys, migrations and config changes.
+The service reads Grafana every `sources.grafana.refreshSeconds` (30 by default, set in the config file); live, the
+map shows the last read and says when it was taken. A replay shows the moment picked.
 
 ## Failure propagation
 
 - `call`, `query`: a slow target affects its callers.
-- `publish`, `consume`: trouble moves with the data (lag, stale output), not back to the producer.
+- `publish`, `consume`, through Kafka or a queue alike: trouble moves with the data (lag, stale output), not back
+  to the producer.
 - Not modelled yet: a failing broker holding up producers; loops of synchronous calls (they would hide the origin).
 - A chain top is an abnormal node with nothing abnormal upstream. It is a topology fact, not a conclusion: the map
   never says what went wrong, only an investigation does. The viewer words it that way ("nothing alerting
@@ -85,7 +96,14 @@ pods; per consumer group its lag; and recent deploys, migrations and config chan
 
 - Each node keeps its left-to-right position in both modes.
 - **Structure**: height is the layer. **Incident**: layers run back to front, height is distance from normal.
-- Shape is kind, colour plus icon is state, dashed lines go through Kafka.
+- Shape is kind, colour plus icon is state. Line work is the kind of link: solid for an HTTP request or a query,
+  dashed through Kafka, dotted through any other queue. A Kafka topic's lid shows partitions, a queue's shows arrows.
+  A node a cloud provider runs for us stands in a dashed steel ring. The key names only the queues and providers the
+  map has. None of these is a colour: colour is state.
+- **Pointing at a link** shows what flows along it, as Grafana last said: requests or messages a minute against the
+  mean, and for a consumer how far behind it is and how many messages wait. Numbers are white; the lag takes a
+  state colour only when an alert fires on it. On a folded bundle it lists the links inside, busiest first. The
+  footer says when Grafana was read and how often.
 - Missing data shows as unknown, never green.
 - Zoomed out, only origins, the selection and its neighbours are named; other abnormal nodes show an icon.
 - The chassis (panels, plates, normal links and traffic) is steel and white. Cyan, amber, rose and grey appear only

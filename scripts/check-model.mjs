@@ -6,7 +6,7 @@ import { demoInvestigation } from '../src/lib/demo-investigation.ts';
 import { apply, claimedNodes, InvestigationRequest, RunnerLine } from '../src/lib/findings.ts';
 import { assess, assessNode, isAbnormal, notifiable, origins } from '../src/lib/health.ts';
 import { edit, parseSettings } from '../src/lib/settings.ts';
-import { parseTopology, reach } from '../src/lib/topology.ts';
+import { lagKey, linkKey, linkStyle, parseTopology, reach } from '../src/lib/topology.ts';
 import { claudeArgs, claudePrompt, readEvent, stopReason } from '../service/claude.ts';
 import { DATA, foldable, groupNames, groupOf, NO_OWNER, onDataFloor, placeOf, project } from '../src/lib/view.ts';
 
@@ -14,6 +14,7 @@ import { DATA, foldable, groupNames, groupOf, NO_OWNER, onDataFloor, placeOf, pr
 const topo = parseTopology(JSON.parse(readFileSync(new URL('../public/demo/topology.json', import.meta.url), 'utf8')));
 assert.deepEqual(topo, parseTopology(demoTopology()), 'public/demo/topology.json is stale: run npm run demo:topology');
 const ids = new Set(topo.nodes.map((n) => n.id));
+const byName0 = (n) => topo.nodes.find((x) => x.name === n);
 for (const id of Object.keys(FAULTS)) assert(ids.has(id), `fault on unknown node ${id}`);
 assert(topo.nodes.length >= 100);
 for (const id of ids) assert(topo.links.some((l) => l.from === id || l.to === id), `${id} is not linked`);
@@ -44,6 +45,20 @@ const small = parseTopology({
 assert.deepEqual([...reach(small, 't:c', 'effects')], []);
 assert.deepEqual([...reach(small, 't:p', 'effects')].sort(), ['t:c', 't:q']);
 assert.deepEqual([...reach(small, 't:p', 'causes')], []); // its own topic is not its cause
+
+// queues: a consumer of SQS or RabbitMQ has no group, and the lag it reports is the queue's, shared by its readers
+const sqsRead = topo.links.find((l) => l.kind === 'consume' && l.from.startsWith('sqs:'));
+const kafkaRead = topo.links.find((l) => l.kind === 'consume' && l.from.startsWith('kafka:'));
+assert(sqsRead && !sqsRead.group && kafkaRead.group, 'Kafka reads name their group; queue reads have none');
+assert.deepEqual([lagKey(sqsRead), lagKey(kafkaRead)], [sqsRead.from, kafkaRead.group]);
+assert.deepEqual([sqsRead, kafkaRead, topo.links.find((l) => l.kind === 'call')].map(linkStyle), ['queue', 'kafka', 'sync']);
+assert(topo.links.filter((l) => l.kind === 'call').every((l) => /^https?$/.test(l.protocol)), 'services call each other over HTTP');
+const queued = parseTopology({ ...small, nodes: small.nodes.map((n) => (n.id === 't:q' ? { ...n, id: 'sqs:q' } : n)),
+  links: [{ from: 't:p', to: 'sqs:q', kind: 'publish', evidence: ['code'] }, { from: 'sqs:q', to: 't:c', kind: 'consume', evidence: ['code'] }] });
+assert.deepEqual([...reach(queued, 't:c', 'effects')], [], 'through a queue too, a slow consumer does not hold up its producer');
+// managed: run by a cloud provider, and watched like anything of ours; external is something else
+assert(byName0('ledger-db').managed === 'AWS RDS' && !byName0('ledger-db').external);
+assert(topo.nodes.filter((n) => n.id.startsWith('sqs:')).every((n) => n.managed === 'AWS SQS'));
 
 // health: colour comes only from Grafana alerts and k8s facts; height is distance from the Grafana mean
 const sig = (value, mean, worse = 'higher') => ({ key: 'latency', value, mean, worse });
@@ -85,6 +100,20 @@ assert(topo.nodes.some((n) => groupOf(n, 'owner') !== groupNames(topo, 'owner')[
 const roots20 = origins(topo, h20).map((o) => o.id);
 const view = (over = {}) => ({ by: 'domain', folded: { domain: [], owner: [] }, incidentOnly: false, ...over });
 const named = (p, id) => p.drawnAs.get(id) === id || p.blocks.some((b) => b.origins.includes(id));
+
+// link rates: every link has one, except a link to a node Grafana does not scrape, which has no data (never zero)
+const snap20 = demoSnapshot(topo, 20);
+for (const l of topo.links) {
+  assert.equal(!!snap20.flows[linkKey(l)], !!snap20.nodes[l.from] && !!snap20.nodes[l.to], `rate on ${linkKey(l)}`);
+  if (l.kind === 'consume') assert(snap20.lag[lagKey(l)], `lag for ${linkKey(l)}`);
+}
+const stuck = topo.links.find((l) => l.kind === 'consume' && l.to === byName('invoicer'));
+assert(snap20.flows[linkKey(stuck)].perMinute < 0.1 * snap20.flows[linkKey(stuck)].mean, 'a consumer in a restart loop reads almost nothing');
+assert(snap20.lag[lagKey(stuck)].messages > 1000, 'and messages pile up behind it');
+// folding keeps Kafka, queues and HTTP in separate bundles
+for (const b of project(topo, view({ folded: { domain: foldable(topo, 'domain'), owner: [] } }), h20, roots20).bundles) {
+  assert(b.links.every((l) => linkStyle(l) === b.style), `bundle ${b.id} mixes link styles`);
+}
 
 const ledger = byName('ledger-db');
 const alone = project(topo, view({ incidentOnly: true }), h20, roots20, [ledger]);
@@ -192,6 +221,9 @@ assert.equal(edited.investigations.start, 'on-critical');
 assert.deepEqual(Object.keys(edited.runners), ['demo']);
 assert.equal(edited.sources.grafana.url, '');
 assert.throws(() => edit(defaults, { investigations: { runner: 'nope' } }), /no runner named nope/);
+assert.equal(defaults.sources.grafana.refreshSeconds, 30, 'Grafana is read every 30 s unless the file says otherwise');
+assert.equal(edit(defaults, { sources: { grafana: { refreshSeconds: 5 } } }).sources.grafana.refreshSeconds, 30, 'the dialog cannot change it');
+assert.throws(() => parseSettings({ sources: { grafana: { refreshSeconds: 1 } } }));
 
 // Claude Code runs: the dialog cannot add one; the file can, and its defaults deny edits
 const withClaude = parseSettings({ runners: { claude: { kind: 'claude', skill: 'ops:investigate', allowedTools: ['Bash(kubectl get *)'] } }, investigations: { runner: 'claude' } });

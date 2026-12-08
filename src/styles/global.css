@@ -147,6 +147,8 @@ kbd { display: inline-block; font: 10.5px/1.5 var(--font-mono); padding: 0 4px; 
 .legend { display: flex; align-items: center; gap: 9px; margin: 5px 0; color: var(--stencil-2); }
 .legend i { width: 28px; border-top: 2px solid #55657a; flex: none; }
 .legend i.dashed { border-top-style: dashed; }
+.legend i.dotted { border-top: 3px dotted #8090a4; }
+.legend i.managed-key { width: 15px; height: 15px; margin: 0 6px 0 7px; border: 1.5px dashed #c9d3de; border-radius: 50%; }
 .legend i.block-key { height: 12px; border: 1px solid var(--stencil-2); background: linear-gradient(transparent 3px, var(--stencil-2) 3px 4px, transparent 4px 7px, var(--stencil-2) 7px 8px, transparent 8px); }
 .legend .dot { width: 8px; height: 8px; margin: 0 10px 0 10px; flex: none; transform: rotate(45deg); }
 .hint-line { margin: -2px 0 8px; font-size: 12px; }
@@ -232,6 +234,31 @@ kbd { display: inline-block; font: 10.5px/1.5 var(--font-mono); padding: 0 4px; 
 .title-auto { padding-left: 8px; opacity: 0.55; }
 .title-layer { font: 600 12px var(--font-display); font-stretch: 82%; color: var(--stencil-2); white-space: nowrap; pointer-events: none; }
 .tag-engine { font-weight: 600; color: var(--stencil); }
+.tag .tag-managed { color: var(--stencil-2); font-size: 10px; box-shadow: inset 0 0 0 1px rgba(201, 211, 222, 0.32); }
+
+/* a hovered link's numbers: steel and white; a state colour only on a lag an alert fires on */
+.link-tip {
+  transform: translate(18px, -50%); min-width: 230px; padding: 9px 12px 8px; background: var(--armor); color: var(--stencil);
+  box-shadow: inset 0 0 0 1px var(--edge), 0 10px 30px rgba(0, 0, 0, 0.55); font: 500 12px var(--font-body); white-space: nowrap;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+.link-tip p { margin: 0; }
+.link-tip-title { display: flex; align-items: baseline; gap: 6px; margin-bottom: 7px !important; font: 650 13.5px var(--font-display) !important; font-stretch: 85% !important; }
+.link-tip-title span { color: var(--stencil-3); }
+.link-tip-title small { margin-left: auto; padding-left: 12px; font: 500 10.5px var(--font-mono); color: var(--stencil-3); }
+.link-tip dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; }
+.link-tip dt { color: var(--stencil-3); }
+.link-tip dt::first-letter { text-transform: uppercase; }
+.link-tip dd { margin: 0; font: 500 12px var(--font-mono); color: var(--stencil-2); }
+.link-tip dd b { font-weight: 600; color: #fff; }
+.link-tip small { margin-left: 6px; color: var(--stencil-3); font: 500 10.5px var(--font-mono); }
+.link-tip em { font-style: normal; }
+.link-tip ul { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; font: 500 11.5px var(--font-mono); }
+.link-tip li { display: flex; justify-content: space-between; gap: 18px; color: var(--stencil-2); }
+.link-tip li span:last-child { color: #fff; }
+.link-tip-more { margin-top: 3px !important; color: var(--stencil-3); font-size: 11px; }
+.link-tip-total { display: flex; justify-content: space-between; margin-top: 6px !important; padding-top: 5px; box-shadow: inset 0 1px 0 var(--seam); font: 600 11.5px var(--font-mono); }
+.link-tip-foot { margin-top: 8px !important; padding-top: 6px; box-shadow: inset 0 1px 0 var(--seam); color: var(--stencil-3); font: 500 10.5px var(--font-mono); }
 
 /* ---------- overlays ---------- */
 .boot { position: fixed; inset: 0; z-index: 40; background: var(--hull); }

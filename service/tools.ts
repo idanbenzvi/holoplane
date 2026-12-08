@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { isoAt, minuteAt } from '../src/lib/demo.ts';
 import { CONFIDENCE, Evidence, ROLES, type Investigation } from '../src/lib/findings.ts';
 import { isAbnormal, origins, SIGNAL, type HealthMap, type Snapshot } from '../src/lib/health.ts';
-import { neighbours, reach, type Topology } from '../src/lib/topology.ts';
+import { lagKey, linkKey, linkTransport, linkWords, neighbours, reach, transportName, type Topology } from '../src/lib/topology.ts';
 
 export interface Scope {
   investigation: Investigation;
@@ -20,7 +20,7 @@ export interface Scope {
   report: (line: Record<string, unknown>) => string | null;
 }
 
-const INSTRUCTIONS = `Holoplane is a live map of a Kafka microservice estate. These tools belong to one investigation.
+const INSTRUCTIONS = `Holoplane is a live map of a microservice estate: HTTP between services, Kafka topics and queues (SQS, RabbitMQ), and stores. These tools belong to one investigation.
 Read tools (get_state, get_node, get_map) give the facts the map shows: Grafana alert rules firing, k8s state, how far
 each signal is from its Grafana mean, consumer lag, deploys and other changes. They say what is firing, not why.
 Report tools (report_step, report_claim, report_event, finish) put your work in front of the person reading the map.`;
@@ -73,7 +73,7 @@ function register(server: McpServer, s: Scope) {
 
   server.registerTool('get_node', {
     title: 'One node',
-    description: 'One node at a moment (by default the one asked about): what it is, its state and the alert or k8s fact behind it, each signal against its Grafana mean, pods, the lag of consumer groups reading into it, its changes, and its neighbours with their state. Upstream is where trouble reaching this node can come from; downstream is where trouble here can travel. A call or query holds up the caller when the target is slow; through Kafka a slow consumer does not hold up the producer, and trouble moves with the data as lag and stale output.',
+    description: 'One node at a moment (by default the one asked about): what it is, its state and the alert or k8s fact behind it, each signal against its Grafana mean, pods, what it reads from Kafka or a queue and how far behind it is, its changes, each link\'s rate a minute against its mean, and its neighbours with their state. Upstream is where trouble reaching this node can come from; downstream is where trouble here can travel. An HTTP call or a query holds up the caller when the target is slow; through Kafka or a queue a slow consumer does not hold up the producer, and trouble moves with the data as lag and stale output. managed names the cloud service that runs a node for us (AWS RDS, SQS): its health comes from the provider\'s metrics.',
     inputSchema: { node: z.string().describe('node id, or its name on the map'), at: z.string().optional().describe('ISO 8601 time; default: the moment asked about') },
     annotations: { readOnlyHint: true },
   }, ({ node, at }) => {
@@ -98,9 +98,22 @@ function register(server: McpServer, s: Scope) {
       })),
       alerts: (st?.alerts ?? []).map((a) => ({ rule: a.rule, severity: a.severity, since: isoAt(a.since) })),
       pods: st?.pods ? { ...st.pods, since: when(st.pods.since) } : null,
-      consumerGroups: topo.links
-        .filter((l) => l.kind === 'consume' && (l.to === n.id || l.from === n.id) && l.group)
-        .map((l) => ({ group: l.group, topic: name(l.from), consumer: name(l.to), lag: snap.lag[l.group!] ? { seconds: Math.round(snap.lag[l.group!].seconds), meanSeconds: Math.round(snap.lag[l.group!].mean) } : null })),
+      // Kafka lag is per consumer group; a queue's is the queue's own, shared by its readers
+      reads: topo.links
+        .filter((l) => l.kind === 'consume' && (l.to === n.id || l.from === n.id))
+        .map((l) => {
+          const lag = snap.lag[lagKey(l)];
+          return {
+            from: name(l.from), consumer: name(l.to), via: transportName(linkTransport(l)!), ...(l.group ? { group: l.group } : {}),
+            lag: lag ? { seconds: Math.round(lag.seconds), meanSeconds: Math.round(lag.mean), messagesWaiting: lag.messages } : null,
+          };
+        }),
+      links: topo.links
+        .filter((l) => l.from === n.id || l.to === n.id)
+        .map((l) => {
+          const flow = snap.flows[linkKey(l)];
+          return { from: name(l.from), to: name(l.to), link: linkWords(l), perMinute: flow ? Math.round(flow.perMinute) : null, meanPerMinute: flow ? Math.round(flow.mean) : null };
+        }),
       changes: snap.events.filter((e) => e.node === n.id && e.at <= m).map((e) => ({ at: isoAt(e.at), text: e.text })),
       upstream: neighbours(topo, n.id, 'causes').map((id) => near(id, via(id, n.id))),
       downstream: neighbours(topo, n.id, 'effects').map((id) => near(id, via(id, n.id))),
@@ -110,7 +123,7 @@ function register(server: McpServer, s: Scope) {
 
   server.registerTool('get_map', {
     title: 'The map',
-    description: 'Every node on the map (gateways, services, Kafka topics, stores) with its id, name, kind, domain and owner, and every link: call and query are synchronous, publish and consume go through Kafka (consume links carry the consumer group). Report about nodes by these ids.',
+    description: 'Every node on the map (gateways, services, Kafka topics and queues, stores) with its id, name, kind, domain and owner, and every link: call (HTTP) and query are synchronous, publish and consume go through Kafka or a queue, named by the channel id\'s scheme (kafka:, sqs:, rabbitmq:); consume links from Kafka carry the consumer group. A managed node runs at a cloud provider (AWS RDS, SQS). Report about nodes by these ids.',
     inputSchema: { domain: z.string().optional().describe('only nodes in this domain, and links touching them') },
     annotations: { readOnlyHint: true },
   }, ({ domain }) => {
@@ -119,7 +132,7 @@ function register(server: McpServer, s: Scope) {
     return text({
       environment: topo.environment,
       domains: topo.domains,
-      nodes: nodes.map((n) => ({ id: n.id, name: n.name, kind: n.kind, domain: n.domain, owner: n.owner, ...(n.external ? { external: true } : {}) })),
+      nodes: nodes.map((n) => ({ id: n.id, name: n.name, kind: n.kind, domain: n.domain, owner: n.owner, ...(n.external ? { external: true } : {}), ...(n.managed ? { managed: n.managed } : {}) })),
       links: topo.links.filter((l) => ids.has(l.from) || ids.has(l.to)).map((l) => ({ from: l.from, to: l.to, kind: l.kind, ...(l.group ? { group: l.group } : {}) })),
     });
   });
@@ -143,7 +156,7 @@ function register(server: McpServer, s: Scope) {
 
   server.registerTool('report_claim', {
     title: 'Claim something about a node',
-    description: 'One claim per node: cause, contributing, effect, or ruled-out (you looked and it is not part of the problem). A later claim about the same node replaces the earlier one. At least one piece of evidence a person can check again: the query you ran, a link to the dashboard or log search, or the k8s or Kafka fact, with the time it refers to. Say low confidence when the evidence is thin.',
+    description: 'One claim per node: cause, contributing, effect, or ruled-out (you looked and it is not part of the problem). A later claim about the same node replaces the earlier one. At least one piece of evidence a person can check again: the query you ran, a link to the dashboard or log search, or the k8s, Kafka or queue fact, with the time it refers to. Say low confidence when the evidence is thin.',
     inputSchema: {
       node: z.string().describe('node id or name'),
       role: z.enum(ROLES),

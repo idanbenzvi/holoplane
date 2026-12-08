@@ -3,7 +3,7 @@
 // folded group shows its worst state and names any origin inside it, and nodes left out of an incident view are
 // counted.
 import { isAbnormal, type HealthMap, type Level, type Symptom } from './health.ts';
-import { LAYERS, isAsync, reach, type Topology, type TopoLink, type TopoNode } from './topology.ts';
+import { LAYERS, linkStyle, reach, type LinkStyle, type Topology, type TopoLink, type TopoNode } from './topology.ts';
 
 export type GroupBy = 'domain' | 'owner';
 
@@ -92,7 +92,7 @@ export interface Bundle {
   /** drawn ends: a node id or a block id */
   from: string;
   to: string;
-  async: boolean;
+  style: LinkStyle;
   links: TopoLink[];
 }
 
@@ -157,8 +157,9 @@ export function project(t: Topology, view: View, health: HealthMap, origins: str
   for (const l of t.links) {
     const a = drawnAs.get(l.from), b = drawnAs.get(l.to);
     if (!a || !b || a === b) continue;
-    const id = `${a}>${b}${isAsync(l) ? '~' : ''}`;
-    if (!bundles.has(id)) bundles.set(id, { id, from: a, to: b, async: isAsync(l), links: [] });
+    const style = linkStyle(l);
+    const id = `${a}>${b}${{ sync: '', kafka: '~', queue: '≈' }[style]}`;
+    if (!bundles.has(id)) bundles.set(id, { id, from: a, to: b, style, links: [] });
     bundles.get(id)!.links.push(l);
   }
 

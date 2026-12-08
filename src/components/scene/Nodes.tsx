@@ -3,9 +3,9 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { memo, useMemo, useRef } from 'react';
 import { AdditiveBlending, Color, Mesh, type Group, type MeshBasicMaterial, type MeshStandardMaterial } from 'three';
 import { COLOR, ICON, type Level, type Symptom } from '../../lib/health.ts';
-import type { TopoNode } from '../../lib/topology.ts';
+import { transportOf, type TopoNode } from '../../lib/topology.ts';
 import { lerp, morph, place, slotNow } from './layout.ts';
-import { DECAL, KITS, SOFT } from './shapes.ts';
+import { DECAL, KITS, MANAGED_RING, QUEUE, SOFT } from './shapes.ts';
 
 // Shape encodes kind; height and the state colour encode state. A healthy node is dark machined steel with cyan line
 // work; an alerting one is painted in its state colour, its roof lit, and it throws a pool of that colour on the floor.
@@ -68,7 +68,7 @@ export const Node = memo(function Node({ node, level, deviation, symptom, change
   const bodyMat = useRef<MeshStandardMaterial>(null);
   const lidMat = useRef<MeshStandardMaterial>(null);
   const pool = useRef<MeshBasicMaterial>(null);
-  const kit = KITS[node.kind];
+  const kit = node.kind === 'topic' && transportOf(node) !== 'kafka' ? QUEUE : KITS[node.kind];
   const height = useRef(kit.h);
   const shown = useRef(present ? 1 : 0);
   const color = COLOR[level];
@@ -124,6 +124,11 @@ export const Node = memo(function Node({ node, level, deviation, symptom, change
           polygonOffsetFactor={-2}
         />
       </mesh>
+      {node.managed && (
+        <lineSegments geometry={MANAGED_RING[node.kind]} raycast={NO_HIT}>
+          <lineBasicMaterial color="#c9d3de" transparent opacity={dim ? 0.06 : 0.62} toneMapped={false} depthWrite={false} />
+        </lineSegments>
+      )}
       <mesh geometry={kit.plinth} raycast={NO_HIT}>
         <meshStandardMaterial color={STEEL_DARK} metalness={0.7} roughness={0.42} transparent opacity={fade} depthWrite={!dim} />
       </mesh>
@@ -163,6 +168,7 @@ export const Node = memo(function Node({ node, level, deviation, symptom, change
           <Html center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
             <div className={`tag tag-${level}`}>
               {change && full && <span className="tag-deploy">◆ {change}</span>}
+              {node.managed && focus && <span className="tag-managed">{node.managed}</span>}
               <span>
                 {icon && <b style={{ color }}>{icon} </b>}
                 {full && node.name}

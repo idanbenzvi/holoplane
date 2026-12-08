@@ -120,6 +120,52 @@ export const KITS: Record<NodeKind, Kit> = {
   })(),
 };
 
+/**
+ * A queue (SQS, RabbitMQ): the topic's bar, with arrows on the lid where a topic has partitions. A queue hands each
+ * message to one reader and forgets it; a topic is a log its readers keep their own place in.
+ */
+export const QUEUE: Kit = {
+  ...KITS.topic,
+  mark: segments([-0.27, 0, 0.27].flatMap((x) => [[x - 0.06, 0.072, -0.11, x + 0.06, 0.072, 0], [x + 0.06, 0.072, 0, x - 0.06, 0.072, 0.11]])),
+};
+
+/** A dashed outline along a closed shape, flat at height `y`: dashes of `dash`, gaps of `gap`, in world units. */
+function dashedOutline(shape: Shape, dash: number, gap: number, y: number) {
+  const pts = shape.getSpacedPoints(160);
+  const out: number[][] = [];
+  let at = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1], len = a.distanceTo(b);
+    // the point at distance `d` along this edge
+    const p = (d: number) => [a.x + ((b.x - a.x) * d) / len, y, -(a.y + ((b.y - a.y) * d) / len)];
+    for (let d = 0; d < len; ) {
+      const phase = at % (dash + gap);
+      // never a step too small to move `d`: floating point can leave a phase a hair short of the period
+      const step = Math.min(len - d, Math.max(1e-4, phase < dash ? dash - phase : dash + gap - phase));
+      if (phase < dash) out.push([...p(d), ...p(d + step)]);
+      d += step;
+      at += step;
+    }
+  }
+  return segments(out);
+}
+function circle(r: number) {
+  const s = new Shape();
+  s.absarc(0, 0, r, 0, Math.PI * 2, false);
+  return s;
+}
+
+/**
+ * Run for us by a cloud provider (AWS RDS, SQS, S3), outside the cluster: a dashed ring on the floor around the node,
+ * steel, like a boundary drawn round it. It says where the thing runs, never how it is.
+ */
+export const MANAGED_RING: Record<NodeKind, BufferGeometry> = {
+  store: dashedOutline(circle(0.8), 0.12, 0.08, 0.02),
+  topic: dashedOutline(roundRect(1.62, 0.94, 0.26), 0.12, 0.08, 0.02),
+  service: dashedOutline(roundRect(1.34, 1.34, 0.22), 0.12, 0.08, 0.02),
+  gateway: dashedOutline(polygon(8, 0.96), 0.12, 0.08, 0.02),
+};
+
 /** A folded group's block: unit footprint, scaled to its size. */
 export const BLOCK = (() => {
   const body = prism(roundRect(1, 1, 0.08));

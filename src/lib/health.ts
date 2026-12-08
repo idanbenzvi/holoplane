@@ -45,11 +45,19 @@ export interface Snapshot {
   at: number;
   /** a node missing here has no data */
   nodes: Record<string, NodeState>;
-  /** per consumer group: seconds behind, and its Grafana mean */
-  lag: Record<string, { seconds: number; mean: number }>;
+  /**
+   * How far behind, per Kafka consumer group, or per queue for SQS and other queues (see `lagKey`): seconds behind
+   * (for a queue, the age of its oldest message), messages waiting, and the Grafana mean of the seconds.
+   */
+  lag: Record<string, Lag>;
+  /** per link (`linkKey`): requests or messages a minute, and its Grafana mean. A link missing here has no data. */
+  flows: Record<string, Flow>;
   /** deploys, migrations and config changes */
   events: { at: number; node: string; text: string }[];
 }
+
+export interface Lag { seconds: number; mean: number; messages: number }
+export interface Flow { perMinute: number; mean: number }
 
 export type Level = 'unknown' | 'ok' | 'warn' | 'crit';
 export interface Health {
@@ -147,3 +155,13 @@ export const notifiable = (tops: ReturnType<typeof origins>, health: HealthMap) 
 
 /** Minutes as a wall-clock label for the demo window. */
 export const clockText = (t: number) => `14:${String(Math.floor(t)).padStart(2, '0')}`;
+/** The same, to the second: when Grafana was read. */
+export const clockSeconds = (t: number) => `${clockText(t)}:${String(Math.floor((t % 1) * 60 + 1e-6)).padStart(2, '0')}`;
+
+/** Colour comes from an alert firing on this very signal, never from how far it is from its mean. */
+export const alertTone = (alerts: Alert[] | undefined, key: string) => {
+  const hit = alerts?.filter((a) => a.symptom === key) ?? [];
+  return hit.length ? COLOR[hit.some((a) => a.severity === 'critical') ? 'crit' : 'warn'] : null;
+};
+/** A count, short: 940, 1.2k, 63k. */
+export const count = (n: number) => (n >= 9950 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${Math.round(n)}`);

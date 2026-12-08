@@ -80,7 +80,7 @@ export function SettingsDialog({ settings, configPath, problem, onSave, onClose 
           {Object.entries(settings.runners).map(([name, r]) => (
             <div key={name}><dt>{r.label ?? name}</dt><dd><code>{describeRunner(r)}</code></dd></div>
           ))}
-          <div><dt>Grafana</dt><dd>{sources.grafana.url || 'not set'}{sources.grafana.tokenEnv && <small>token from ${sources.grafana.tokenEnv}</small>}</dd></div>
+          <div><dt>Grafana</dt><dd>{sources.grafana.url || 'not set'}{sources.grafana.tokenEnv && <small>token from ${sources.grafana.tokenEnv}</small>}<small>read every {sources.grafana.refreshSeconds} s</small></dd></div>
           <div><dt>Coralogix</dt><dd>{sources.coralogix.url || 'not set'}{sources.coralogix.tokenEnv && <small>key from ${sources.coralogix.tokenEnv}</small>}</dd></div>
           <div><dt>Kafka UI</dt><dd>{sources.kafkaUi.url || 'not set'}</dd></div>
           <div><dt>Kubernetes</dt><dd>{sources.kubernetes.context ? `context ${sources.kubernetes.context}` : 'not set'}</dd></div>

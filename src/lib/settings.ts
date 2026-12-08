@@ -64,7 +64,10 @@ export const SettingsSchema = z
     }),
     sources: z
       .object({
-        grafana: Source.prefault({ tokenEnv: 'GRAFANA_TOKEN' }),
+        grafana: Source.extend({
+          /** how often the service reads Grafana: node signals, alerts, and each link's rate and lag */
+          refreshSeconds: z.number().int().min(5).max(600).default(30),
+        }).prefault({ tokenEnv: 'GRAFANA_TOKEN' }),
         coralogix: Source.prefault({ tokenEnv: 'CORALOGIX_API_KEY' }),
         kafkaUi: Source.prefault({}),
         kubernetes: z.object({ context: z.string().default('') }).prefault({}),

@@ -1,7 +1,7 @@
 // Invented demo estate and one scripted incident. Nothing here is measured.
 // `npm run demo:topology` writes the estate to public/demo/topology.json, which is what the viewer loads.
 import type { Alert, Pods, Signal, SignalKey, Snapshot, Symptom } from './health.ts';
-import { LAYERS, type Evidence, type LinkKind, type Topology, type TopoNode } from './topology.ts';
+import { LAYERS, isAsync, lagKey, linkKey, schemeOf, type Evidence, type LinkKind, type Topology, type TopoLink, type TopoNode } from './topology.ts';
 
 const DOMAINS = ['Identity', 'Billing', 'Fulfilment', 'Catalog', 'Support', 'Analytics'];
 
@@ -14,8 +14,8 @@ const NAMES = [
   ],
   [
     'auth.events user.signups audit.log consent.changes session.revoked', 'billing.events payment.requests invoice.ready refunds.requested tax.calculated',
-    'order.placed stock.changes shipment.planned shipment.status returns.opened', 'catalog.changes index.updates media.uploads price.changes review.posted',
-    'ticket.events chat.messages email.outbound csat.responses escalations', 'clickstream etl.jobs export.requests model.scores alerts.raw',
+    'order.placed stock.changes shipment.planned shipment.status returns.opened', 'catalog.changes index.updates media-uploads price.changes review.posted',
+    'ticket.events chat.messages email-outbound csat.responses escalations', 'clickstream etl-jobs export-requests model.scores alerts.raw',
   ],
   [
     'auth-svc profile-svc mailer consent-svc session-reaper', 'billing-svc checkout-svc invoicer refund-svc tax-svc fraud-svc dunning-svc ledger-writer stripe',
@@ -29,7 +29,7 @@ const NAMES = [
   ],
 ];
 
-// "a>b": a calls or queries b. "a~b": a publishes to topic b, or consumes into b when a is the topic. The last line
+// "a>b": a calls b over HTTP, or queries a store. "a~b": a publishes to topic b, or consumes into b when a is the topic. The last line
 // reads databases across domains, as real estates do: reporting off the orders database, support looking users up.
 const LINKS = `
 auth-gw>auth-svc login-edge>auth-svc login-edge>profile-svc sso-edge>auth-svc account-edge>profile-svc account-edge>consent-svc scim-api>profile-svc
@@ -42,7 +42,7 @@ billing-svc>ledger-db billing-svc>rates-cache billing-svc>tax-svc checkout-svc>b
 refund-svc>payouts-db tax-svc>tax-db
 billing-svc~billing.events billing.events~invoicer checkout-svc~payment.requests payment.requests~billing-svc invoicer~invoice.ready invoice.ready~mailer
 refund-svc~refunds.requested refunds.requested~billing-svc tax-svc~tax.calculated tax.calculated~report-svc
-checkout-svc>fraud-svc fraud-svc>rates-cache dunning-svc>invoice-store dunning-svc~email.outbound billing.events~ledger-writer ledger-writer>ledger-db
+checkout-svc>fraud-svc fraud-svc>rates-cache dunning-svc>invoice-store dunning-svc~email-outbound billing.events~ledger-writer ledger-writer>ledger-db
 billing-svc>stripe refund-svc>stripe
 
 orders-edge>order-svc tracking-edge>tracking-svc carrier-hooks>tracking-svc warehouse-api>stock-svc returns-edge>returns-svc
@@ -52,17 +52,17 @@ shipment-planner~shipment.planned shipment.planned~tracking-svc tracking-svc~shi
 
 api-gw>product-svc api-gw>checkout-svc web-edge>product-svc cdn>media-svc search-edge>product-svc partner-api>pricing-svc partner-api>product-svc
 product-svc>product-db product-svc>pricing-svc search-indexer>search-index media-svc>media-store pricing-svc>price-cache review-svc>reviews-db web-edge>review-svc
-product-svc~catalog.changes catalog.changes~search-indexer search-indexer~index.updates index.updates~product-svc media-svc~media.uploads media.uploads~search-indexer
+product-svc~catalog.changes catalog.changes~search-indexer search-indexer~index.updates index.updates~product-svc media-svc~media-uploads media-uploads~search-indexer
 pricing-svc~price.changes price.changes~search-indexer review-svc~review.posted review.posted~scoring-svc
 
 help-edge>ticket-svc chat-gw>chat-svc inbound-mail>ticket-svc agent-console>ticket-svc agent-console>crm-sync status-page>escalator
 ticket-svc>tickets-db ticket-svc>kb-index chat-svc>chat-store crm-sync>crm-db notifier>attachments escalator>tickets-db
-ticket-svc~ticket.events ticket.events~escalator chat-svc~chat.messages chat.messages~ticket-svc notifier~email.outbound email.outbound~crm-sync
+ticket-svc~ticket.events ticket.events~escalator chat-svc~chat.messages chat.messages~ticket-svc notifier~email-outbound email-outbound~crm-sync
 ticket-svc~csat.responses csat.responses~report-svc escalator~escalations escalations~notifier
 
 collect-gw>ingest-svc dash-edge>report-svc export-api>report-svc bi-gateway>report-svc admin-edge>anomaly-svc
 report-svc>warehouse report-svc>metrics-db report-svc>reports-cache etl-worker>lake etl-worker>warehouse scoring-svc>feature-store anomaly-svc>metrics-db
-ingest-svc~clickstream clickstream~etl-worker report-svc~export.requests export.requests~etl-worker etl-worker~etl.jobs etl.jobs~scoring-svc
+ingest-svc~clickstream clickstream~etl-worker report-svc~export-requests export-requests~etl-worker etl-worker~etl-jobs etl-jobs~scoring-svc
 scoring-svc~model.scores model.scores~product-svc ingest-svc~alerts.raw alerts.raw~anomaly-svc
 
 report-svc>orders-db ticket-svc>users-db pricing-svc>rates-cache
@@ -70,6 +70,20 @@ report-svc>orders-db ticket-svc>users-db pricing-svc>rates-cache
 
 const CLUSTER = 'prod-eu';
 const EXTERNAL = new Set(['stripe']);
+// Most channels are Kafka topics, run in the cluster. Some are queues: SQS, run by AWS, and RabbitMQ in the cluster.
+const QUEUES: Record<string, string> = {
+  'email-outbound': 'sqs', 'media-uploads': 'sqs', 'export-requests': 'sqs', escalations: 'rabbitmq', 'etl-jobs': 'rabbitmq',
+};
+const CHANNEL_ID: Record<string, (name: string, namespace: string) => string> = {
+  kafka: (name) => `kafka:main/${name}`,
+  sqs: (name) => `sqs:eu-west-1/${name}`,
+  rabbitmq: (name, namespace) => `rabbitmq:${CLUSTER}/${namespace}/${name}`,
+};
+// Stores AWS runs for us; the rest run in the cluster. Every S3 bucket is AWS's.
+const MANAGED: Record<string, string> = {
+  'users-db': 'AWS RDS', 'ledger-db': 'AWS RDS', 'payouts-db': 'AWS RDS', 'orders-db': 'AWS RDS', 'product-db': 'AWS RDS',
+  'tickets-db': 'AWS RDS', 'session-cache': 'AWS ElastiCache', 'rates-cache': 'AWS ElastiCache', 'search-index': 'AWS OpenSearch',
+};
 const CRONJOBS = new Set(['session-reaper', 'dunning-svc']);
 const TECH = [['go'], ['kotlin', 'spring'], ['node'], ['python']];
 
@@ -89,7 +103,7 @@ const TEAMS: Record<string, string> = {
   platform: 'api-gw cdn web-edge auth-gw collect-gw session-cache rates-cache carrier-cache price-cache reports-cache keys-vault',
   invoicing: 'invoicer tax-svc dunning-svc billing-portal invoice-store tax-db invoice.ready tax.calculated',
   search: 'search-indexer search-index search-edge index.updates',
-  messaging: 'mailer notifier email.outbound audit.log audit-store',
+  messaging: 'mailer notifier email-outbound audit.log audit-store',
 };
 const UNOWNED = new Set(['stripe', 'crm-sync', 'status-page', 'lake', 'clickstream']);
 const ownerOf = (name: string, domain: string) =>
@@ -98,10 +112,14 @@ const ownerOf = (name: string, domain: string) =>
 function demoNode(name: string, kind: TopoNode['kind'], domain: string, n: number): TopoNode {
   const namespace = domain.toLowerCase();
   if (EXTERNAL.has(name)) return { id: `ext:${name}`, name, kind, domain, external: true };
-  if (kind === 'topic') return { id: `kafka:main/${name}`, name, kind, domain, ...ownerOf(name, domain) };
+  if (kind === 'topic') {
+    const transport = QUEUES[name] ?? 'kafka';
+    return { id: CHANNEL_ID[transport](name, namespace), name, kind, domain, ...ownerOf(name, domain), ...(transport === 'sqs' ? { managed: 'AWS SQS' } : {}) };
+  }
   if (kind === 'store') {
     const scheme = storeScheme(name);
-    return { id: `${scheme}:${CLUSTER}/${name}`, name, kind, domain, ...ownerOf(name, domain), tech: [scheme] };
+    const managed = scheme === 's3' ? 'AWS S3' : MANAGED[name];
+    return { id: `${scheme}:${CLUSTER}/${name}`, name, kind, domain, ...ownerOf(name, domain), tech: [scheme], ...(managed ? { managed } : {}) };
   }
   return {
     id: `k8s:${CLUSTER}/${namespace}/${name}`,
@@ -135,12 +153,12 @@ export function demoTopology(): Topology {
       const kind: LinkKind = pair.includes('>')
         ? b.kind === 'store' ? 'query' : 'call'
         : a.kind === 'topic' ? 'consume' : 'publish';
-      const protocol = kind === 'publish' || kind === 'consume' ? 'kafka'
-        : kind === 'query' ? PROTOCOL[b.id.split(':')[0]]
-        : b.external ? 'https' : a.kind === 'gateway' ? 'http' : 'grpc';
+      const protocol = kind === 'publish' ? schemeOf(b.id) : kind === 'consume' ? schemeOf(a.id)
+        : kind === 'query' ? PROTOCOL[schemeOf(b.id)]
+        : b.external ? 'https' : 'http';
       const evidence: Evidence[] = b.external ? ['code', 'person'] : i % 7 === 3 ? ['code'] : ['code', 'runtime'];
-      // one consumer group per consuming service
-      return { from: a.id, to: b.id, kind, protocol, evidence, ...(kind === 'consume' ? { group: b.name } : {}) };
+      // one consumer group per service consuming from Kafka; queues have none
+      return { from: a.id, to: b.id, kind, protocol, evidence, ...(kind === 'consume' && protocol === 'kafka' ? { group: b.name } : {}) };
     });
   return {
     version: 1,
@@ -222,6 +240,14 @@ const RULE: Record<Symptom, string> = {
   latency: 'HighLatencyP99', errors: 'HighErrorRate', rps: 'TrafficDrop', cpu: 'HighCPU', lag: 'KafkaConsumerLagHigh',
   inflow: 'MessageRateDropped', pods: 'KubeDeploymentReplicasMismatch', crashloop: 'KubePodCrashLooping',
 };
+/** The lag rule, by what the consumer reads from. */
+const LAG_RULE: Record<string, string> = { kafka: RULE.lag, sqs: 'SQSOldestMessageAgeHigh', rabbitmq: 'RabbitMQQueueBacklogHigh' };
+
+/** A link's normal rate: requests or messages a minute. */
+const flowMean = (l: TopoLink) => {
+  const h = hash(linkKey(l));
+  return 60 * (isAsync(l) ? 8 + (h % 240) : 15 + (h % 600));
+};
 const FIRES = 0.25; // fault strength at which the demo's rules fire
 const CRITICAL = 0.6;
 
@@ -229,15 +255,39 @@ const CRITICAL = 0.6;
 export function demoSnapshot(topo: Topology, t: number): Snapshot {
   const nodes: Snapshot['nodes'] = {};
   const lag: Snapshot['lag'] = {};
+  const flows: Snapshot['flows'] = {};
   const wobble = (h: number) => 1 + 0.04 * Math.sin(t * 0.9 + (h % 7));
+  const name = new Map(topo.nodes.map((n) => [n.id, n.name]));
 
-  // consumer groups first: lag depends on whether the consumer is running
+  // consumer groups and queues first: lag depends on whether the consumer is running. Messages waiting are the time
+  // behind at the usual rate.
   for (const l of topo.links.filter((x) => x.kind === 'consume')) {
-    const consumer = topo.nodes.find((n) => n.id === l.to)!;
-    const f = FAULTS[consumer.id];
-    const mean = 1 + (hash(l.group!) % 4);
+    const key = lagKey(l);
+    const f = FAULTS[l.to];
+    const mean = 1 + (hash(key) % 4);
     const stuck = f && (f.symptom === 'crashloop' || f.symptom === 'lag') ? strength(f, t) : 0;
-    lag[l.group!] = { mean, seconds: mean * wobble(hash(l.group!)) + stuck * 540 };
+    const seconds = mean * wobble(hash(key)) + stuck * 540;
+    // a queue's consumers share its backlog: it is as far behind as its slowest reader
+    if ((lag[key]?.seconds ?? -1) < seconds) lag[key] = { mean, seconds, messages: Math.round((seconds * flowMean(l)) / 60) };
+  }
+
+  // what flows along each link, as the callers' and brokers' metrics say. Nothing is known about a link to a node
+  // Grafana does not scrape.
+  for (const l of topo.links) {
+    if (DARK.has(name.get(l.from)!) || DARK.has(name.get(l.to)!)) continue;
+    const fa = FAULTS[l.from], fb = FAULTS[l.to];
+    const sa = strength(fa, t), sb = strength(fb, t);
+    let k = 1;
+    // a consumer in a restart loop reads nothing
+    if (l.kind === 'consume' && (fb?.symptom === 'crashloop' || fb?.symptom === 'lag')) k *= Math.max(0.02, 1 - sb);
+    // less arrives at a topic or consumer whose message rate dropped, and less leaves that topic
+    if (fb?.symptom === 'inflow') k *= 2 ** (-3 * sb);
+    if (l.kind === 'consume' && fa?.symptom === 'inflow') k *= 2 ** (-3 * sa);
+    // fewer requests get through to a target that is down or slow
+    if (!isAsync(l) && (fb?.symptom === 'crashloop' || fb?.symptom === 'pods')) k *= 2 ** (-3 * sb);
+    if (!isAsync(l) && fb?.symptom === 'latency') k *= 2 ** (-0.6 * sb);
+    const mean = flowMean(l);
+    flows[linkKey(l)] = { mean, perMinute: mean * wobble(hash(linkKey(l))) * k };
   }
 
   for (const n of topo.nodes) {
@@ -258,9 +308,10 @@ export function demoSnapshot(topo: Topology, t: number): Snapshot {
       add('errors', 0.05 + (h % 40) / 100);
       if (n.kind === 'service') add('cpu', 15 + (h % 35));
     }
-    const groups = topo.links.filter((l) => l.kind === 'consume' && l.to === n.id).map((l) => lag[l.group!]);
-    if (groups.length) {
-      const worst = groups.reduce((a, b) => (b.seconds > a.seconds ? b : a));
+    const reads = topo.links.filter((l) => l.kind === 'consume' && l.to === n.id);
+    const behind = reads.length ? reads.reduce((a, b) => (lag[lagKey(b)].seconds > lag[lagKey(a)].seconds ? b : a)) : null;
+    if (behind) {
+      const worst = lag[lagKey(behind)];
       signals.push({ key: 'lag', value: worst.seconds, mean: worst.mean, worse: 'higher' });
       const inflow = 30 + (h % 300);
       const starved = f?.symptom === 'inflow' ? s : 0;
@@ -271,11 +322,11 @@ export function demoSnapshot(topo: Topology, t: number): Snapshot {
     if (f && f.symptom !== 'crashloop' && s > FIRES && !UNWATCHED.has(n.name)) {
       alerts.push({ rule: n.kind === 'store' && f.symptom === 'latency' ? 'DatabaseSlowQueries' : RULE[f.symptom], severity: s > CRITICAL ? 'critical' : 'warning', since: passes(f, FIRES), symptom: f.symptom });
     }
-    // the demo's lag rule: warning past 60 s, critical past 300 s, for any group
+    // the demo's lag rules: warning past 60 s, critical past 300 s, for any group or queue
     const lagging = signals.find((g) => g.key === 'lag' && g.value > 60);
     if (lagging) {
       const since = f ? f.onset + (3 * (60 - lagging.mean)) / 540 / f.peak : t;
-      alerts.push({ rule: RULE.lag, severity: lagging.value > 300 ? 'critical' : 'warning', since, symptom: 'lag' });
+      alerts.push({ rule: LAG_RULE[schemeOf(behind!.from)] ?? RULE.lag, severity: lagging.value > 300 ? 'critical' : 'warning', since, symptom: 'lag' });
     }
 
     let pods: Pods | undefined;
@@ -292,7 +343,7 @@ export function demoSnapshot(topo: Topology, t: number): Snapshot {
   }
 
   const events = EVENTS.filter((e) => e.at <= t).map((e) => ({ at: e.at, node: idOf(e.name), text: e.text }));
-  return { at: t, nodes, lag, events };
+  return { at: t, nodes, lag, flows, events };
 }
 
 /** Every event in the demo window, for the timeline. */

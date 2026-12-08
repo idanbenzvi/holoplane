@@ -17,6 +17,7 @@
       "name": "users-db",
       "kind": "store",
       "domain": "Identity",
+      "managed": "AWS RDS",
       "owner": "identity",
       "tech": [
         "pg"
@@ -27,6 +28,7 @@
       "name": "session-cache",
       "kind": "store",
       "domain": "Identity",
+      "managed": "AWS ElastiCache",
       "owner": "platform",
       "tech": [
         "redis"
@@ -37,6 +39,7 @@
       "name": "audit-store",
       "kind": "store",
       "domain": "Identity",
+      "managed": "AWS S3",
       "owner": "messaging",
       "tech": [
         "s3"
@@ -67,6 +70,7 @@
       "name": "ledger-db",
       "kind": "store",
       "domain": "Billing",
+      "managed": "AWS RDS",
       "owner": "payments",
       "tech": [
         "pg"
@@ -77,6 +81,7 @@
       "name": "invoice-store",
       "kind": "store",
       "domain": "Billing",
+      "managed": "AWS S3",
       "owner": "invoicing",
       "tech": [
         "s3"
@@ -87,6 +92,7 @@
       "name": "rates-cache",
       "kind": "store",
       "domain": "Billing",
+      "managed": "AWS ElastiCache",
       "owner": "platform",
       "tech": [
         "redis"
@@ -107,6 +113,7 @@
       "name": "payouts-db",
       "kind": "store",
       "domain": "Billing",
+      "managed": "AWS RDS",
       "owner": "payments",
       "tech": [
         "pg"
@@ -117,6 +124,7 @@
       "name": "orders-db",
       "kind": "store",
       "domain": "Fulfilment",
+      "managed": "AWS RDS",
       "owner": "logistics",
       "tech": [
         "pg"
@@ -157,6 +165,7 @@
       "name": "route-store",
       "kind": "store",
       "domain": "Fulfilment",
+      "managed": "AWS S3",
       "owner": "logistics",
       "tech": [
         "s3"
@@ -167,6 +176,7 @@
       "name": "product-db",
       "kind": "store",
       "domain": "Catalog",
+      "managed": "AWS RDS",
       "owner": "catalog",
       "tech": [
         "pg"
@@ -177,6 +187,7 @@
       "name": "search-index",
       "kind": "store",
       "domain": "Catalog",
+      "managed": "AWS OpenSearch",
       "owner": "search",
       "tech": [
         "es"
@@ -187,6 +198,7 @@
       "name": "media-store",
       "kind": "store",
       "domain": "Catalog",
+      "managed": "AWS S3",
       "owner": "catalog",
       "tech": [
         "s3"
@@ -217,6 +229,7 @@
       "name": "tickets-db",
       "kind": "store",
       "domain": "Support",
+      "managed": "AWS RDS",
       "owner": "support",
       "tech": [
         "pg"
@@ -237,6 +250,7 @@
       "name": "chat-store",
       "kind": "store",
       "domain": "Support",
+      "managed": "AWS S3",
       "owner": "support",
       "tech": [
         "s3"
@@ -257,6 +271,7 @@
       "name": "attachments",
       "kind": "store",
       "domain": "Support",
+      "managed": "AWS S3",
       "owner": "support",
       "tech": [
         "s3"
@@ -287,6 +302,7 @@
       "name": "lake",
       "kind": "store",
       "domain": "Analytics",
+      "managed": "AWS S3",
       "tech": [
         "s3"
       ]
@@ -296,6 +312,7 @@
       "name": "feature-store",
       "kind": "store",
       "domain": "Analytics",
+      "managed": "AWS S3",
       "owner": "data",
       "tech": [
         "s3"
@@ -431,10 +448,11 @@
       "owner": "search"
     },
     {
-      "id": "kafka:main/media.uploads",
-      "name": "media.uploads",
+      "id": "sqs:eu-west-1/media-uploads",
+      "name": "media-uploads",
       "kind": "topic",
       "domain": "Catalog",
+      "managed": "AWS SQS",
       "owner": "catalog"
     },
     {
@@ -466,10 +484,11 @@
       "owner": "support"
     },
     {
-      "id": "kafka:main/email.outbound",
-      "name": "email.outbound",
+      "id": "sqs:eu-west-1/email-outbound",
+      "name": "email-outbound",
       "kind": "topic",
       "domain": "Support",
+      "managed": "AWS SQS",
       "owner": "messaging"
     },
     {
@@ -480,7 +499,7 @@
       "owner": "support"
     },
     {
-      "id": "kafka:main/escalations",
+      "id": "rabbitmq:prod-eu/support/escalations",
       "name": "escalations",
       "kind": "topic",
       "domain": "Support",
@@ -493,17 +512,18 @@
       "domain": "Analytics"
     },
     {
-      "id": "kafka:main/etl.jobs",
-      "name": "etl.jobs",
+      "id": "rabbitmq:prod-eu/analytics/etl-jobs",
+      "name": "etl-jobs",
       "kind": "topic",
       "domain": "Analytics",
       "owner": "data"
     },
     {
-      "id": "kafka:main/export.requests",
-      "name": "export.requests",
+      "id": "sqs:eu-west-1/export-requests",
+      "name": "export-requests",
       "kind": "topic",
       "domain": "Analytics",
+      "managed": "AWS SQS",
       "owner": "data"
     },
     {
@@ -1685,7 +1705,7 @@
       "from": "k8s:prod-eu/billing/billing-svc",
       "to": "k8s:prod-eu/billing/tax-svc",
       "kind": "call",
-      "protocol": "grpc",
+      "protocol": "http",
       "evidence": [
         "code",
         "runtime"
@@ -1695,7 +1715,7 @@
       "from": "k8s:prod-eu/billing/checkout-svc",
       "to": "k8s:prod-eu/billing/billing-svc",
       "kind": "call",
-      "protocol": "grpc",
+      "protocol": "http",
       "evidence": [
         "code",
         "runtime"
@@ -1705,7 +1725,7 @@
       "from": "k8s:prod-eu/billing/checkout-svc",
       "to": "k8s:prod-eu/identity/auth-svc",
       "kind": "call",
-      "protocol": "grpc",
+      "protocol": "http",
       "evidence": [
         "code",
         "runtime"
@@ -1858,7 +1878,7 @@
       "from": "k8s:prod-eu/billing/checkout-svc",
       "to": "k8s:prod-eu/billing/fraud-svc",
       "kind": "call",
-      "protocol": "grpc",
+      "protocol": "http",
       "evidence": [
         "code",
         "runtime"
@@ -1886,9 +1906,9 @@
     },
     {
       "from": "k8s:prod-eu/billing/dunning-svc",
-      "to": "kafka:main/email.outbound",
+      "to": "sqs:eu-west-1/email-outbound",
       "kind": "publish",
-      "protocol": "kafka",
+      "protocol": "sqs",
       "evidence": [
         "code"
       ]
@@ -1997,7 +2017,7 @@
       "from": "k8s:prod-eu/fulfilment/order-svc",
       "to": "k8s:prod-eu/billing/billing-svc",
       "kind": "call",
-      "protocol": "grpc",
+      "protocol": "http",
       "evidence": [
         "code",
         "runtime"
@@ -2007,7 +2027,7 @@
       "from": "k8s:prod-eu/fulfilment/order-svc",
       "to": "k8s:prod-eu/fulfilment/stock-svc",
       "kind": "call",
-      "protocol": "grpc",
+      "protocol": "http",
       "evidence": [
         "code",
         "runtime"
@@ -2259,7 +2279,7 @@
       "from": "k8s:prod-eu/catalog/product-svc",
       "to": "k8s:prod-eu/catalog/pricing-svc",
       "kind": "call",
-      "protocol": "grpc",
+      "protocol": "http",
       "evidence": [
         "code",
         "runtime"
@@ -2358,20 +2378,19 @@
     },
     {
       "from": "k8s:prod-eu/catalog/media-svc",
-      "to": "kafka:main/media.uploads",
+      "to": "sqs:eu-west-1/media-uploads",
       "kind": "publish",
-      "protocol": "kafka",
+      "protocol": "sqs",
       "evidence": [
         "code",
         "runtime"
       ]
     },
     {
-      "from": "kafka:main/media.uploads",
+      "from": "sqs:eu-west-1/media-uploads",
       "to": "k8s:prod-eu/catalog/search-indexer",
       "kind": "consume",
-      "group": "search-indexer",
-      "protocol": "kafka",
+      "protocol": "sqs",
       "evidence": [
         "code",
         "runtime"
@@ -2580,20 +2599,19 @@
     },
     {
       "from": "k8s:prod-eu/support/notifier",
-      "to": "kafka:main/email.outbound",
+      "to": "sqs:eu-west-1/email-outbound",
       "kind": "publish",
-      "protocol": "kafka",
+      "protocol": "sqs",
       "evidence": [
         "code",
         "runtime"
       ]
     },
     {
-      "from": "kafka:main/email.outbound",
+      "from": "sqs:eu-west-1/email-outbound",
       "to": "k8s:prod-eu/support/crm-sync",
       "kind": "consume",
-      "group": "crm-sync",
-      "protocol": "kafka",
+      "protocol": "sqs",
       "evidence": [
         "code"
       ]
@@ -2621,20 +2639,19 @@
     },
     {
       "from": "k8s:prod-eu/support/escalator",
-      "to": "kafka:main/escalations",
+      "to": "rabbitmq:prod-eu/support/escalations",
       "kind": "publish",
-      "protocol": "kafka",
+      "protocol": "rabbitmq",
       "evidence": [
         "code",
         "runtime"
       ]
     },
     {
-      "from": "kafka:main/escalations",
+      "from": "rabbitmq:prod-eu/support/escalations",
       "to": "k8s:prod-eu/support/notifier",
       "kind": "consume",
-      "group": "notifier",
-      "protocol": "kafka",
+      "protocol": "rabbitmq",
       "evidence": [
         "code",
         "runtime"
@@ -2781,20 +2798,19 @@
     },
     {
       "from": "k8s:prod-eu/analytics/report-svc",
-      "to": "kafka:main/export.requests",
+      "to": "sqs:eu-west-1/export-requests",
       "kind": "publish",
-      "protocol": "kafka",
+      "protocol": "sqs",
       "evidence": [
         "code",
         "runtime"
       ]
     },
     {
-      "from": "kafka:main/export.requests",
+      "from": "sqs:eu-west-1/export-requests",
       "to": "k8s:prod-eu/analytics/etl-worker",
       "kind": "consume",
-      "group": "etl-worker",
-      "protocol": "kafka",
+      "protocol": "sqs",
       "evidence": [
         "code",
         "runtime"
@@ -2802,19 +2818,18 @@
     },
     {
       "from": "k8s:prod-eu/analytics/etl-worker",
-      "to": "kafka:main/etl.jobs",
+      "to": "rabbitmq:prod-eu/analytics/etl-jobs",
       "kind": "publish",
-      "protocol": "kafka",
+      "protocol": "rabbitmq",
       "evidence": [
         "code"
       ]
     },
     {
-      "from": "kafka:main/etl.jobs",
+      "from": "rabbitmq:prod-eu/analytics/etl-jobs",
       "to": "k8s:prod-eu/analytics/scoring-svc",
       "kind": "consume",
-      "group": "scoring-svc",
-      "protocol": "kafka",
+      "protocol": "rabbitmq",
       "evidence": [
         "code",
         "runtime"

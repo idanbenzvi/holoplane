@@ -122,8 +122,12 @@ function Console({ topo }: { topo: Topology }) {
   const running = service.investigations.find((i) => i.status === 'running') ?? null;
   const checking = findings?.status === 'running' ? (findings.steps.at(-1)?.node ?? null) : null;
 
-  // the demo stands in for the service: one snapshot of Grafana and k8s per moment
-  const snap = useMemo(() => demoSnapshot(topo, t), [topo, t]);
+  // The demo stands in for the service: one snapshot of Grafana and k8s per moment. Live, the map shows the last read
+  // of Grafana, taken every `every` seconds; a replay shows the moment picked.
+  const every = service.settings?.sources.grafana.refreshSeconds ?? 30;
+  const sampled = live ? Math.floor((now * 60) / every + 1e-6) * (every / 60) : t;
+  const sample = useMemo(() => ({ live, at: sampled, every }), [live, sampled, every]);
+  const snap = useMemo(() => demoSnapshot(topo, sampled), [topo, sampled]);
   const health = useMemo(() => assess(topo, snap), [topo, snap]);
   const roots = useMemo(() => origins(topo, health), [topo, health]);
   const rootIds = useMemo(() => new Set(roots.map((r) => r.id)), [roots]);
@@ -241,6 +245,8 @@ function Console({ topo }: { topo: Topology }) {
         topo={topo}
         incident={mode === 'incident'}
         health={health}
+        snap={snap}
+        sample={sample}
         by={view.by}
         folded={folded}
         view={projection}

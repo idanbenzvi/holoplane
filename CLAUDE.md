@@ -1,6 +1,6 @@
 # Holoplane
 
-Axonometric monitoring viewer for a Kafka microservice estate. Design: `docs/SPEC.md`. Data is invented for now.
+Axonometric monitoring viewer for a microservice estate (HTTP, Kafka, SQS and other queues). Design: `docs/SPEC.md`. Data is invented for now.
 
 ## Commands
 - `npm install` · `npm run dev` (viewer and service) · `npm run build` · `npm start` (service alone, serving dist/) · `npm run check:model`

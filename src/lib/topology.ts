@@ -4,17 +4,21 @@ import { z } from 'zod';
 
 export const NODE_KINDS = ['gateway', 'service', 'topic', 'store'] as const;
 
-/** Layers, bottom (and back) first. Every node kind is exactly one layer. */
+/**
+ * Layers, bottom (and back) first. Every node kind is exactly one layer. A `topic` node is any channel a broker
+ * holds: a Kafka topic, an SQS queue, a RabbitMQ queue. Its transport is its id's scheme (see `transportOf`).
+ */
 export const LAYERS: { kind: (typeof NODE_KINDS)[number]; name: string; hint: string }[] = [
   { kind: 'store', name: 'Stores', hint: 'drum' },
-  { kind: 'topic', name: 'Topics', hint: 'bar' },
+  { kind: 'topic', name: 'Messaging', hint: 'topic or queue' },
   { kind: 'service', name: 'Services', hint: 'block' },
   { kind: 'gateway', name: 'Edge', hint: 'octagon pad' },
 ];
 
 /**
  * `scheme:path`, unique across clusters and environments. Examples: `k8s:prod-eu/billing/invoicer`,
- * `kafka:main/billing.events`, `pg:prod-eu/ledger-db`, `ext:stripe`.
+ * `kafka:main/billing.events`, `sqs:eu-west-1/email-outbound`, `pg:prod-eu/ledger-db`, `ext:stripe`. For a store the
+ * scheme is its engine, for a topic or queue its transport.
  */
 const Id = z.string().regex(/^[a-z][a-z0-9+.-]*:\S+$/, 'ids look like scheme:path, e.g. k8s:prod-eu/billing/invoicer');
 
@@ -29,6 +33,11 @@ const Node = z.object({
   workload: z.enum(['deployment', 'statefulset', 'daemonset', 'cronjob', 'job']).optional(),
   /** run by someone else (a payment provider, a SaaS API): seen only from the calling side */
   external: z.boolean().optional(),
+  /**
+   * run for us by a cloud provider, outside the cluster: which service, e.g. `AWS RDS`, `AWS SQS`. Unlike an external
+   * node it is ours and watched: its health comes from the provider's metrics through Grafana.
+   */
+  managed: z.string().min(1).optional(),
   owner: z.string().optional(),
   repo: z.string().optional(),
   tech: z.array(z.string()).optional(),
@@ -38,9 +47,12 @@ const Link = z.object({
   /** `from` to `to` is the direction data or requests move */
   from: Id,
   to: Id,
-  /** call and query are synchronous: the source waits for the target. publish and consume go through Kafka. */
+  /**
+   * call (an HTTP request) and query (a database) are synchronous: the source waits for the target. publish and
+   * consume go through a broker: Kafka, SQS or another queue.
+   */
   kind: z.enum(['call', 'query', 'publish', 'consume']),
-  /** consumer group, required on consume links */
+  /** consumer group, required on links that consume from Kafka; other queues have none */
   group: z.string().optional(),
   protocol: z.string().optional(),
   /** where the link was seen; a person's word counts as evidence too */
@@ -74,7 +86,7 @@ export const TopologySchema = z
       for (const end of ['from', 'to'] as const) if (!kinds.has(l[end])) issue(`unknown node ${l[end]}`, ['links', i, end]);
       if (l.kind === 'publish' && kinds.get(l.to) !== 'topic') issue('a publish link must end at a topic', ['links', i, 'to']);
       if (l.kind === 'consume' && kinds.get(l.from) !== 'topic') issue('a consume link must start at a topic', ['links', i, 'from']);
-      if (l.kind === 'consume' && !l.group) issue('a consume link needs its consumer group', ['links', i, 'group']);
+      if (l.kind === 'consume' && schemeOf(l.from) === 'kafka' && !l.group) issue('a consume link from Kafka needs its consumer group', ['links', i, 'group']);
     });
   });
 
@@ -103,12 +115,46 @@ export function nodeById(t: Topology, id: string): TopoNode {
 export const nameOf = (t: Topology, id: string) => nodeById(t, id).name;
 
 export const isAsync = (l: TopoLink) => l.kind === 'publish' || l.kind === 'consume';
+/** A link's key in the snapshot's flows: `from>to`. */
+export const linkKey = (l: { from: string; to: string }) => `${l.from}>${l.to}`;
 
+/** The scheme of an id: `sqs:eu-west-1/email-outbound` → `sqs`. */
+export const schemeOf = (id: string) => id.slice(0, id.indexOf(':'));
+/** What carries a topic's or queue's messages, from its id: kafka, sqs, rabbitmq… */
+export const transportOf = (n: TopoNode) => schemeOf(n.id);
+const TRANSPORTS: Record<string, string> = { kafka: 'Kafka', sqs: 'SQS', sns: 'SNS', rabbitmq: 'RabbitMQ', amqp: 'RabbitMQ', nats: 'NATS', pubsub: 'Pub/Sub' };
+export const transportName = (transport: string) => TRANSPORTS[transport] ?? transport;
+/** The broker an async link goes through, or null for a call or query. */
+export const linkTransport = (l: TopoLink) => (l.kind === 'publish' ? schemeOf(l.to) : l.kind === 'consume' ? schemeOf(l.from) : null);
 /**
- * Which way trouble travels along a link. A slow target holds up whoever calls or queries it. Through Kafka a slow
- * consumer does not hold up the producer: trouble moves with the data (lag, stale output), on publish and consume
- * links alike. Not modelled yet: a failing broker does hold up producers. Loops of synchronous calls are not
- * handled either, and would leave `origins` with nothing to report.
+ * Whose lag a consume link reports. Kafka keeps an offset per consumer group, so each group has its own lag. A queue
+ * such as SQS has one backlog that its consumers share, so the lag (the age of the oldest message) is the queue's.
+ */
+export const lagKey = (l: TopoLink) => (l.group && schemeOf(l.from) === 'kafka' ? l.group : l.from);
+
+/** What a topic or queue node is, in words: Kafka topic, SQS queue. */
+export const channelName = (n: TopoNode) => (transportOf(n) === 'kafka' ? 'Kafka topic' : `${transportName(transportOf(n))} queue`);
+/** A link in words: HTTP request, query · sql, consume · Kafka · group invoicer, publish · SQS. */
+export function linkWords(l: TopoLink) {
+  const via = linkTransport(l);
+  if (via) return [l.kind, transportName(via), l.group && `group ${l.group}`].filter(Boolean).join(' · ');
+  if (l.kind === 'query') return `query${l.protocol ? ` · ${l.protocol}` : ''}`;
+  return l.protocol && !/^https?$/.test(l.protocol) ? `${l.protocol} request` : 'HTTP request';
+}
+/** What a link's rate counts. */
+export const flowUnit = (l: TopoLink) => (l.kind === 'call' ? 'requests' : l.kind === 'query' ? 'queries' : 'messages');
+
+/** How a link is drawn: an HTTP request or a query is solid, Kafka dashed, any other queue dotted. */
+export type LinkStyle = 'sync' | 'kafka' | 'queue';
+export const linkStyle = (l: TopoLink): LinkStyle => {
+  const via = linkTransport(l);
+  return via === null ? 'sync' : via === 'kafka' ? 'kafka' : 'queue';
+};
+/**
+ * Which way trouble travels along a link. A slow target holds up whoever calls or queries it. Through a broker
+ * (Kafka, SQS, any queue) a slow consumer does not hold up the producer: trouble moves with the data (lag, stale
+ * output), on publish and consume links alike. Not modelled yet: a failing broker does hold up producers. Loops of
+ * synchronous calls are not handled either, and would leave `origins` with nothing to report.
  */
 export function neighbours(t: Topology, id: string, dir: 'effects' | 'causes'): string[] {
   const out: string[] = [];

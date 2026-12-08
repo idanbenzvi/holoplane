@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { COLOR, ICON, SYMPTOM, clockText, isAbnormal, type HealthMap } from '../../lib/health.ts';
-import { LAYERS, nameOf, type Topology } from '../../lib/topology.ts';
+import { LAYERS, nameOf, transportName, transportOf, type Topology } from '../../lib/topology.ts';
 import type { GroupBy, View } from '../../lib/view.ts';
 import type { Mode } from './TopBar.tsx';
 
@@ -29,6 +29,10 @@ export function LeftPanel({ topo, mode, health, roots, view, folded, groups, hid
     .sort((a, b) => (health.get(a.id)!.since ?? 0) - (health.get(b.id)!.since ?? 0));
   const dark = topo.nodes.filter((n) => health.get(n.id)?.level === 'unknown');
   const alone = view.incidentOnly && selected && rootIds.has(selected) ? selected : null;
+  // the key names only what this map has: its queues, and who runs things for it
+  const channels = new Set(topo.nodes.filter((n) => n.kind === 'topic').map(transportOf));
+  const queues = [...channels].filter((c) => c !== 'kafka').map(transportName);
+  const providers = [...new Set(topo.nodes.flatMap((n) => (n.managed ? [n.managed.split(' ')[0]] : [])))];
 
   const row = (id: string, note: string) => {
     const h = health.get(id)!;
@@ -96,8 +100,10 @@ export function LeftPanel({ topo, mode, health, roots, view, folded, groups, hid
               </button>
             ))}
             <h2>Key</h2>
-            <p className="legend"><i className="solid" /> synchronous call</p>
-            <p className="legend"><i className="dashed" /> through Kafka</p>
+            <p className="legend"><i className="solid" /> HTTP request, or a query to a store</p>
+            {channels.has('kafka') && <p className="legend"><i className="dashed" /> through a Kafka topic</p>}
+            {queues.length > 0 && <p className="legend"><i className="dotted" /> through a queue: {queues.join(', ')}</p>}
+            {providers.length > 0 && <p className="legend"><i className="managed-key" /> run by {providers.join(', ')}, outside the cluster</p>}
             <p className="legend"><i className="block-key" /> folded group</p>
             {(['ok', 'warn', 'crit', 'unknown'] as const).map((lv) => (
               <p key={lv} className="legend">
@@ -105,6 +111,7 @@ export function LeftPanel({ topo, mode, health, roots, view, folded, groups, hid
                 {{ ok: 'no alert firing', warn: 'warning alert', crit: 'critical alert or k8s failure', unknown: 'no data' }[lv]}
               </p>
             ))}
+            <p className="quiet key-hint">Point at a link for its rate and lag.</p>
           </>
         ) : (
           <>

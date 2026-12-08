@@ -1,19 +1,15 @@
 import { motion } from 'motion/react';
 import { DURATION } from '../../lib/demo.ts';
-import { COLOR, SIGNAL, SYMPTOM, clockText, distance, isAbnormal, type Alert, type HealthMap, type Signal, type Snapshot } from '../../lib/health.ts';
+import { COLOR, SIGNAL, SYMPTOM, alertTone, clockText, count, distance, isAbnormal, type HealthMap, type Signal, type Snapshot } from '../../lib/health.ts';
 import type { Claim, Review } from '../../lib/findings.ts';
-import { isAsync, nameOf, nodeById, reach, type Topology } from '../../lib/topology.ts';
+import { channelName, lagKey, linkKey, linkWords, nameOf, nodeById, reach, type Topology } from '../../lib/topology.ts';
 import { ClaimCard } from './Findings.tsx';
 import DecryptedText from '../reactbits/DecryptedText.tsx';
 import SpotlightCard from '../reactbits/SpotlightCard.tsx';
 
 const SEGMENTS = 12; // four per doubling: the meter reads 2×, 4×, 8× at its thirds
 
-/** Colour comes from an alert firing on this very signal, never from how far it is from its mean. */
-const tone = (alerts: Alert[] | undefined, key: string) => {
-  const hit = alerts?.filter((a) => a.symptom === key) ?? [];
-  return hit.length ? COLOR[hit.some((a) => a.severity === 'critical') ? 'crit' : 'warn'] : null;
-};
+const tone = alertTone;
 
 function Metric({ signal, color }: { signal: Signal; color: string | null }) {
   const { label, format } = SIGNAL[signal.key];
@@ -63,7 +59,10 @@ export function Inspector({ topo, id, health, snap, finding, onReview, onSelect,
     <motion.aside className="plate right deploy" exit={{ x: 24, opacity: 0 }} transition={{ duration: 0.2 }}>
       <div className="plate-scroll">
         <button className="close" onClick={onClose} aria-label="Close">×</button>
-        <p className="kicker">{node.domain} · {node.external ? 'external ' : ''}{node.workload ?? node.kind}{node.owner ? ` · ${node.owner}` : ''}</p>
+        <p className="kicker">
+          {node.domain} · {node.external ? 'external ' : ''}{node.kind === 'topic' ? channelName(node) : (node.workload ?? node.kind)}
+          {node.managed ? ` · ${node.managed}` : ''}{node.owner ? ` · ${node.owner}` : ''}
+        </p>
         {/* the name decodes as the inspector locks on; the real name is there for screen readers from the start */}
         <h1>
           <DecryptedText
@@ -137,13 +136,14 @@ export function Inspector({ topo, id, health, snap, finding, onReview, onSelect,
         <h2>Direct links</h2>
         {direct.map((l) => {
           const other = l.from === id ? l.to : l.from;
-          const lag = l.group ? snap.lag[l.group] : undefined;
+          const lag = l.kind === 'consume' ? snap.lag[lagKey(l)] : undefined;
+          const flow = snap.flows[linkKey(l)];
           const lagColor = lag ? tone(health.get(l.to)?.state?.alerts, 'lag') : null;
           return (
             <button key={`${l.from}>${l.to}`} className="link" onClick={() => onSelect(other)}>
               <span>{l.from === id ? '→' : '←'} {nameOf(topo, other)}</span>
               <small>
-                {l.kind}{l.protocol ? ` · ${l.protocol}` : ''}{l.group ? ` · group ${l.group}` : ''}{isAsync(l) ? ' · async' : ''}
+                {linkWords(l)} · {flow ? `${count(flow.perMinute)}/min` : 'no data'}
                 {lag && <em style={lagColor ? { color: lagColor } : undefined}> · {Math.round(lag.seconds)}s behind, mean {lag.mean}s</em>}
                 {!l.evidence.includes('runtime') && <em className="unseen"> · not seen running ({l.evidence.join(', ')})</em>}
               </small>

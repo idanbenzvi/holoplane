@@ -2,13 +2,14 @@ import { Environment, Grid, Lightformer } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
 import { Bloom, EffectComposer, Noise, SMAA, Vignette } from '@react-three/postprocessing';
 import { BlendFunction } from 'postprocessing';
-import { useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { ROLE_RANK, type Claim } from '../../lib/findings.ts';
-import { isAbnormal, type HealthMap } from '../../lib/health.ts';
+import { isAbnormal, type HealthMap, type Snapshot } from '../../lib/health.ts';
 import { LAYERS, nameOf, nodeById, reach, type Topology } from '../../lib/topology.ts';
 import type { GroupBy, Projection } from '../../lib/view.ts';
 import { Block, Reticle, blockFoot } from './Blocks.tsx';
 import { Mark, Scan, type MarkProps } from './Claims.tsx';
+import { LinkTip, type Sample } from './LinkTip.tsx';
 import { Links, type WireState } from './Links.tsx';
 import { Node, SHAPES } from './Nodes.tsx';
 import { Plates } from './Plates.tsx';
@@ -20,6 +21,9 @@ interface Props {
   topo: Topology;
   incident: boolean;
   health: HealthMap;
+  /** what Grafana said, and when it was read: hovering a link shows its rate and lag */
+  snap: Snapshot;
+  sample: Sample;
   by: GroupBy;
   /** groups folded by hand: they narrow to their blocks */
   folded: Set<string>;
@@ -41,7 +45,7 @@ interface Props {
   onFold: (group: string) => void;
 }
 
-export function Scene({ topo, incident, health, by, folded, view, roots, changes, selected, hovered, hidden, claims, checking, shot, insets, onSelect, onHover, onFold }: Props) {
+export function Scene({ topo, incident, health, snap, sample, by, folded, view, roots, changes, selected, hovered, hidden, claims, checking, shot, insets, onSelect, onHover, onFold }: Props) {
   // <Html> labels mounted before the canvas connects its events are lost, so wait for it
   const [ready, setReady] = useState(false);
   const [close, setClose] = useState(false);
@@ -71,7 +75,7 @@ export function Scene({ topo, incident, health, by, folded, view, roots, changes
           id: b.id,
           from: b.from,
           to: b.to,
-          async: b.async,
+          style: b.style,
           count: b.links.length,
           lit,
           dim: muted(b.from) || muted(b.to) || (family !== null && !lit),
@@ -113,6 +117,17 @@ export function Scene({ topo, incident, health, by, folded, view, roots, changes
   }, [claims, view, health, topo, family, hidden, incident]);
   const scanning = checking ? view.drawnAs.get(checking) : null;
 
+  // a hovered link's numbers; a folded end is named by its group and layer, or its engine
+  const tipFor = useCallback((id: string) => {
+    const bundle = view.bundles.find((b) => b.id === id);
+    if (!bundle) return null;
+    const endName = (drawn: string) => {
+      const block = view.blocks.find((x) => x.id === drawn);
+      return block ? (block.label ?? `${block.group} ${LAYERS[block.layer].name.toLowerCase()}`) : nameOf(topo, drawn);
+    };
+    return <LinkTip bundle={bundle} topo={topo} snap={snap} health={health} sample={sample} endName={endName} />;
+  }, [view, topo, snap, health, sample.live, sample.at, sample.every]);
+
   const pick = selected ? view.drawnAs.get(selected) : null;
   const foot = useMemo<[number, number]>(() => {
     if (!pick) return [1, 1];
@@ -126,7 +141,12 @@ export function Scene({ topo, incident, health, by, folded, view, roots, changes
       dpr={[1, 2]}
       gl={{ antialias: false, powerPreference: 'high-performance', stencil: false }}
       camera={{ near: 0.1, far: 300, position: [0, 40, 70] }}
-      onCreated={() => { morph.spread = morph.rise = incident ? 1 : 0; setReady(true); }}
+      onCreated={({ raycaster }) => {
+        morph.spread = morph.rise = incident ? 1 : 0;
+        // links are a pixel or two wide: let the pointer find them from a few pixels away
+        (raycaster.params as { Line2?: { threshold: number } }).Line2 = { threshold: 8 };
+        setReady(true);
+      }}
       onPointerMissed={(e) => { if (e.type === 'click' && drag.moved < 5) onSelect(null); }}
     >
       <color attach="background" args={['#06080c']} />
@@ -149,7 +169,7 @@ export function Scene({ topo, incident, health, by, folded, view, roots, changes
       </mesh>
       <Grid position={[0, -0.8, 0]} args={[60, 60]} cellSize={1} sectionSize={5} cellThickness={0.6} sectionThickness={1} cellColor="#0f151d" sectionColor="#1c2632" fadeDistance={120} fadeStrength={2.4} infiniteGrid />
       {ready && <Plates lay={lay} hidden={hidden} folded={folded} autoFolded={view.autoFolded} onFold={onFold} />}
-      <Links wires={wires} incident={incident} />
+      <Links wires={wires} incident={incident} tipFor={tipFor} />
       {ready &&
         topo.nodes.map((n) => {
           const h = health.get(n.id)!;

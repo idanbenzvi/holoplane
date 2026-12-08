@@ -17,12 +17,12 @@ export type ClaudeRunner = Extract<Runner, { kind: 'claude' }>;
 export const SERVER = 'holoplane';
 
 /** Appended to Claude Code's system prompt: what Holoplane expects of the agent. */
-export const CONTRACT = `You are investigating an incident for Holoplane, a live map of a Kafka microservice estate. A person reads what you report next to the map, accepts or rejects each claim, and acts on it.
+export const CONTRACT = `You are investigating an incident for Holoplane, a live map of a microservice estate (HTTP between services, Kafka topics and queues such as SQS, and stores). A person reads what you report next to the map, accepts or rejects each claim, and acts on it.
 
 Report only through the holoplane tools: text you write anywhere else is not shown to anyone.
 - As you work, call report_step to say what you are checking, naming the node when there is one; the map marks it.
 - Call report_claim once per node you reach a conclusion about: the cause, what contributed, what was affected, and what you ruled out. Ruled-out claims matter: they save the person from checking the same thing again.
-- Each claim needs evidence a person can check again: the query you ran, a link, or the k8s or Kafka fact, with the time it refers to. Say low confidence when the evidence is thin; a person will act on it.
+- Each claim needs evidence a person can check again: the query you ran, a link, or the k8s, Kafka or queue fact, with the time it refers to. Say low confidence when the evidence is thin; a person will act on it.
 - Call report_event for each moment of the timeline you piece together: a deploy, a migration, the first error, a restart.
 - End with finish: two or three sentences on what went wrong, how sure you are, and what is still open.
 

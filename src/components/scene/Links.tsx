@@ -1,8 +1,9 @@
-import { Line } from '@react-three/drei';
-import { useFrame } from '@react-three/fiber';
-import { memo, useLayoutEffect, useMemo, useRef } from 'react';
+import { Html, Line } from '@react-three/drei';
+import { useFrame, type ThreeEvent } from '@react-three/fiber';
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AdditiveBlending, Color, Object3D, Vector3, type InstancedMesh } from 'three';
 import { COLOR } from '../../lib/health.ts';
+import type { LinkStyle } from '../../lib/topology.ts';
 import { flow, morph, place, slotNow } from './layout.ts';
 
 /** Right-angle route between two drawn things (nodes or blocks), with the length of each leg. */
@@ -16,12 +17,12 @@ function route(from: string, to: string, spread: number) {
   return { pts, legs, total: legs.reduce((x, y) => x + y, 0) };
 }
 
-/** One drawn line: every link between the same two drawn ends, sync and async apart. */
+/** One drawn line: every link between the same two drawn ends, HTTP, Kafka and queues apart. */
 export interface WireState {
   id: string;
   from: string;
   to: string;
-  async: boolean;
+  style: LinkStyle;
   /** links inside, more than one when a fold bundles them */
   count: number;
   lit: boolean;
@@ -34,13 +35,23 @@ export interface WireState {
 interface LineRef { geometry: { setPositions(p: number[]): void }; computeLineDistances(): void; material: { opacity: number } }
 
 const STEEL = '#55657a';
-const Wire = memo(function Wire({ from, to, async, count, lit, dim, hot, crit, incident }: Omit<WireState, 'id'> & { incident: boolean }) {
+/** HTTP and queries solid, Kafka dashed, other queues dotted. Line work, never colour: colour is state. */
+const DASH: Record<LinkStyle, { dashed: boolean; dashSize: number; gapSize: number }> = {
+  sync: { dashed: false, dashSize: 1, gapSize: 0 },
+  kafka: { dashed: true, dashSize: 0.28, gapSize: 0.18 },
+  queue: { dashed: true, dashSize: 0.05, gapSize: 0.13 },
+};
+type Tip = (id: string, point: Vector3 | null) => void;
+
+const Wire = memo(function Wire({ id, from, to, style, count, lit, dim, hot, crit, incident, hover, onTip }: WireState & { incident: boolean; hover: boolean; onTip: Tip }) {
   const ref = useRef<LineRef>(null);
   const drawn = useRef({ spread: -1, version: -1 });
   const shown = useRef(0);
   const initial = useMemo(() => route(from, to, morph.spread).pts, [from, to]);
-  const color = hot ? COLOR[crit ? 'crit' : 'warn'] : lit ? '#eef3f8' : STEEL;
-  const opacity = dim ? 0.04 : lit || hot ? 0.95 : incident ? 0.12 : 0.36;
+  const color = hot ? COLOR[crit ? 'crit' : 'warn'] : lit || hover ? '#eef3f8' : STEEL;
+  const opacity = dim ? 0.04 : lit || hot || hover ? 0.95 : incident ? 0.12 : 0.36;
+  // a faded line is out of the picture: it lets the pointer through to what is behind it
+  const over = (e: ThreeEvent<PointerEvent>) => { if (dim) return; e.stopPropagation(); onTip(id, e.point); };
 
   useFrame((_, dt) => {
     const line = ref.current;
@@ -59,13 +70,14 @@ const Wire = memo(function Wire({ from, to, async, count, lit, dim, hot, crit, i
       ref={ref as never}
       points={initial}
       color={color}
-      lineWidth={(lit || hot ? 1.8 : 1) * (count > 1 ? 1.6 : 1)}
-      dashed={async}
-      dashSize={0.28}
-      gapSize={0.18}
+      lineWidth={(lit || hot || hover ? 1.8 : 1) * (count > 1 ? 1.6 : 1) * (style === 'queue' ? 1.35 : 1)}
+      {...DASH[style]}
       transparent
       opacity={0}
       depthWrite={false}
+      onPointerOver={over}
+      onPointerMove={over}
+      onPointerOut={() => onTip(id, null)}
     />
   );
 });
@@ -135,11 +147,27 @@ function Packets({ wires, incident }: { wires: WireState[]; incident: boolean })
   );
 }
 
-export function Links({ wires, incident }: { wires: WireState[]; incident: boolean }) {
+/** A hovered link says what flows along it, next to the pointer. */
+export function Links({ wires, incident, tipFor }: { wires: WireState[]; incident: boolean; tipFor: (id: string) => ReactNode }) {
+  const [tip, setTip] = useState<{ id: string; point: Vector3 } | null>(null);
+  const onTip = useCallback<Tip>((id, point) => {
+    setTip((cur) => {
+      if (!point) return cur?.id === id ? null : cur;
+      // follow the pointer along the line, without redrawing for every pixel
+      if (cur?.id === id && cur.point.distanceToSquared(point) < 0.16) return cur;
+      return { id, point: point.clone() };
+    });
+  }, []);
+  const shown = tip && wires.some((w) => w.id === tip.id && !w.dim) ? tip : null;
   return (
     <>
-      {wires.map(({ id, ...w }) => <Wire key={id} {...w} incident={incident} />)}
+      {wires.map((w) => <Wire key={w.id} {...w} incident={incident} hover={shown?.id === w.id} onTip={onTip} />)}
       <Packets wires={wires} incident={incident} />
+      {shown && (
+        <Html position={shown.point} zIndexRange={[20, 10]} style={{ pointerEvents: 'none' }}>
+          {tipFor(shown.id)}
+        </Html>
+      )}
     </>
   );
 }
