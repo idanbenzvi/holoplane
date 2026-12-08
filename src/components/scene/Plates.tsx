@@ -1,38 +1,98 @@
 import { Html } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import { useRef, type ReactNode } from 'react';
-import { EdgesGeometry, PlaneGeometry, type Group, type LineBasicMaterial, type MeshBasicMaterial } from 'three';
+import { useMemo, useRef, type ReactNode } from 'react';
+import { Color, PlaneGeometry, ShaderMaterial, Vector2, type Group } from 'three';
 import { LAYERS } from '../../lib/topology.ts';
 import { LIFT, bandNow, frameNow, groupNow, lerp, morph, type Layout } from './layout.ts';
 import { NO_HIT } from './Nodes.tsx';
 
 // One unit plane, scaled to each plate, so plates can glide and resize with their group.
 const PLANE = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-const EDGES = new EdgesGeometry(PLANE);
+
+// The plate is drawn in its shader, in world units, so its lines stay one pixel sharp at any zoom: a glass deck with
+// a fine grid, a rim, an inset rule, and corner brackets. Steel and white only: plates carry no state.
+const VERTEX = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const FRAGMENT = /* glsl */ `
+uniform vec2 uSize;
+uniform float uOpacity;
+uniform vec3 uFill;
+uniform vec3 uGrid;
+uniform vec3 uRim;
+uniform vec3 uMark;
+varying vec2 vUv;
+
+// 1 on a line of about one pixel, 0 off it
+float rule(float d, float px) { return 1.0 - smoothstep(0.5 * px, 1.5 * px, abs(d)); }
+float grid(float c, float spacing) {
+  float x = c / spacing;
+  return 1.0 - smoothstep(0.0, 1.2 * fwidth(x), abs(fract(x - 0.5) - 0.5));
+}
+
+void main() {
+  vec2 p = vUv * uSize;
+  vec2 e = min(p, uSize - p);                 // distance to the near edges, per axis
+  float edge = min(e.x, e.y);
+  float px = fwidth(edge);
+  float inner = smoothstep(0.0, 1.2, edge);
+  float g = max(grid(p.x, 0.5), grid(p.y, 0.5)) * smoothstep(0.16, 0.3, edge);
+  float rim = rule(edge, px);
+  float inset = rule(edge - 0.14, px);
+  // corner brackets: L shapes on the inset rule, near each corner
+  float arm = 0.55;
+  float near = step(e.x, arm) * step(e.y, arm);
+  float bracket = near * max(rule(e.x - 0.14, px * 1.6) * step(0.14, e.y), rule(e.y - 0.14, px * 1.6) * step(0.14, e.x));
+
+  vec3 color = uFill;
+  float alpha = mix(0.17, 0.09, inner);       // denser toward the rim, like the edge of a glass deck
+  color = mix(color, uGrid, g * 0.6);
+  alpha += g * 0.07;
+  color = mix(color, uRim, max(rim, inset * 0.6));
+  alpha = max(alpha, max(rim * 0.62, inset * 0.24));
+  color = mix(color, uMark, bracket);
+  alpha = max(alpha, bracket * 0.7);
+  gl_FragColor = vec4(color, alpha * uOpacity);
+}`;
+
+function deck() {
+  return new ShaderMaterial({
+    vertexShader: VERTEX,
+    fragmentShader: FRAGMENT,
+    uniforms: {
+      uSize: { value: new Vector2(1, 1) },
+      uOpacity: { value: 0 },
+      uFill: { value: new Color('#2e3d50') },
+      uGrid: { value: new Color('#4f6178') },
+      uRim: { value: new Color('#7f93ab') },
+      uMark: { value: new Color('#c9d3de') },
+    },
+    transparent: true,
+    depthWrite: false,
+  });
+}
 
 function Plate({ group, y, floor, show }: { group: string; y: number; floor: boolean; show: (spread: number) => number }) {
   const ref = useRef<Group>(null);
-  const fill = useRef<MeshBasicMaterial>(null);
-  const edge = useRef<LineBasicMaterial>(null);
+  const material = useMemo(deck, []);
   const shown = useRef(0);
   useFrame((_, dt) => {
     const g = groupNow(group), f = frameNow();
     if (!ref.current || !g || !f) return;
     shown.current = Math.min(1, shown.current + dt * 2.5);
+    const depth = floor ? f.floorDepth : f.groundDepth;
     ref.current.position.set(g.x, y, 0);
-    ref.current.scale.set(g.width, 1, floor ? f.floorDepth : f.groundDepth);
-    const k = show(morph.spread) * shown.current;
-    if (fill.current) fill.current.opacity = 0.11 * k;
-    if (edge.current) edge.current.opacity = 0.5 * k;
+    ref.current.scale.set(g.width, 1, depth);
+    material.uniforms.uSize.value.set(g.width, depth);
+    material.uniforms.uOpacity.value = show(morph.spread) * shown.current;
+    ref.current.visible = material.uniforms.uOpacity.value > 0.002;
   });
   return (
     <group ref={ref}>
-      <mesh geometry={PLANE} raycast={NO_HIT}>
-        <meshBasicMaterial ref={fill} color="#3d4d63" transparent opacity={0} depthWrite={false} />
-      </mesh>
-      <lineSegments geometry={EDGES} raycast={NO_HIT}>
-        <lineBasicMaterial ref={edge} color="#66788f" transparent opacity={0} />
-      </lineSegments>
+      <mesh geometry={PLANE} material={material} raycast={NO_HIT} renderOrder={-2} />
     </group>
   );
 }

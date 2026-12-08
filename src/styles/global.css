@@ -59,6 +59,8 @@ p { margin: 0; }
 
 /* ---------- type ---------- */
 h1 { margin: 2px 0 4px; font: 700 23px/1.15 var(--font-display); font-stretch: 86%; }
+/* a glyph still decoding: dim steel, so the name settles into white */
+.decrypt-hidden { color: var(--stencil-3); }
 h2 { display: flex; align-items: center; gap: 8px; margin: 20px 0 9px; font: 600 12.5px/1 var(--font-display); font-stretch: 78%; letter-spacing: 0.02em; color: var(--stencil-2); }
 h2::after { content: ''; flex: 1; height: 1px; background: var(--seam); }
 .plate-scroll > h2:first-child, .plate-scroll > .close + .kicker { margin-top: 0; }

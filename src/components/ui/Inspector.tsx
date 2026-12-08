@@ -4,6 +4,7 @@ import { COLOR, SIGNAL, SYMPTOM, clockText, distance, isAbnormal, type Alert, ty
 import type { Claim, Review } from '../../lib/findings.ts';
 import { isAsync, nameOf, nodeById, reach, type Topology } from '../../lib/topology.ts';
 import { ClaimCard } from './Findings.tsx';
+import DecryptedText from '../reactbits/DecryptedText.tsx';
 import SpotlightCard from '../reactbits/SpotlightCard.tsx';
 
 const SEGMENTS = 12; // four per doubling: the meter reads 2×, 4×, 8× at its thirds
@@ -63,7 +64,18 @@ export function Inspector({ topo, id, health, snap, finding, onReview, onSelect,
       <div className="plate-scroll">
         <button className="close" onClick={onClose} aria-label="Close">×</button>
         <p className="kicker">{node.domain} · {node.external ? 'external ' : ''}{node.workload ?? node.kind}{node.owner ? ` · ${node.owner}` : ''}</p>
-        <h1>{node.name}</h1>
+        {/* the name decodes as the inspector locks on; the real name is there for screen readers from the start */}
+        <h1>
+          <DecryptedText
+            key={id}
+            text={node.name}
+            animateOn="view"
+            sequential
+            speed={26}
+            characters="abcdefghijklmnopqrstuvwxyz0123456789-./"
+            encryptedClassName="decrypt-hidden"
+          />
+        </h1>
         <small className="node-id">{id}</small>
         {node.tech && <small>{node.tech.join(', ')}</small>}
         <div className="chips">

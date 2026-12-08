@@ -1,7 +1,7 @@
 import { Line } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { memo, useLayoutEffect, useMemo, useRef } from 'react';
-import { Color, Object3D, Vector3, type InstancedMesh } from 'three';
+import { AdditiveBlending, Color, Object3D, Vector3, type InstancedMesh } from 'three';
 import { COLOR } from '../../lib/health.ts';
 import { flow, morph, place, slotNow } from './layout.ts';
 
@@ -70,9 +70,15 @@ const Wire = memo(function Wire({ from, to, async, count, lit, dim, hot, crit, i
   );
 });
 
-const PER_LINK = 2;
+const PER_LINK = 3;
+const AHEAD = new Vector3(0, 0, 1);
+const leg = new Vector3();
 
-/** Packets, all in one instanced mesh. Everywhere in structure mode; only lit or abnormal paths in incident mode. */
+/**
+ * Packets, all in one instanced mesh: thin streaks that point the way they travel. One per link in structure mode,
+ * two on a selected path, three on a path whose ends are both alerting; in incident mode only selected or alerting
+ * paths carry them.
+ */
 function Packets({ wires, incident }: { wires: WireState[]; incident: boolean }) {
   const mesh = useRef<InstancedMesh>(null);
   const dummy = useMemo(() => new Object3D(), []);
@@ -84,7 +90,7 @@ function Packets({ wires, incident }: { wires: WireState[]; incident: boolean })
     const c = new Color();
     // traffic is not a health claim: only trouble gets a state colour
     wires.forEach(({ hot, crit }, i) => {
-      c.set(hot ? COLOR[crit ? 'crit' : 'warn'] : '#c9d4e0');
+      c.set(hot ? COLOR[crit ? 'crit' : 'warn'] : '#a7b6c8');
       for (let k = 0; k < PER_LINK; k++) mesh.current?.setColorAt(i * PER_LINK + k, c);
     });
     if (mesh.current?.instanceColor) mesh.current.instanceColor.needsUpdate = true;
@@ -100,16 +106,19 @@ function Packets({ wires, incident }: { wires: WireState[]; incident: boolean })
     }
     wires.forEach(({ lit, dim, hot }, i) => {
       const visible = !dim && (!incident || lit || hot);
+      const n = hot ? 3 : lit ? 2 : 1;
       const { pts, legs, total } = cache.list[i];
       for (let k = 0; k < PER_LINK; k++) {
         dummy.scale.setScalar(0);
-        if (visible && total > 0) {
-          const speed = hot ? 0.6 : 2.2; // world units per second
-          let d = ((still ? 0 : clock.elapsedTime * speed) + (k * total) / PER_LINK + i) % total;
+        if (visible && k < n && total > 0) {
+          const speed = hot ? 0.7 : 2.4; // world units per second
+          let d = ((still ? 0 : clock.elapsedTime * speed) + (k * total) / n + i * 0.37) % total;
           let j = 0;
-          while (j < legs.length - 1 && d > legs[j]) d -= legs[j++];
-          dummy.position.lerpVectors(pts[j], pts[j + 1], legs[j] ? d / legs[j] : 0);
-          dummy.scale.setScalar(1);
+          while (j < legs.length - 1 && (d > legs[j] || legs[j] === 0)) d -= legs[j++];
+          dummy.position.lerpVectors(pts[j], pts[j + 1], legs[j] ? Math.min(1, d / legs[j]) : 0);
+          leg.subVectors(pts[j + 1], pts[j]);
+          if (leg.lengthSq() > 1e-6) dummy.quaternion.setFromUnitVectors(AHEAD, leg.normalize());
+          dummy.scale.set(1, 1, hot ? 1.25 : lit ? 1.1 : 0.85);
         }
         dummy.updateMatrix();
         m.setMatrixAt(i * PER_LINK + k, dummy.matrix);
@@ -120,8 +129,8 @@ function Packets({ wires, incident }: { wires: WireState[]; incident: boolean })
 
   return (
     <instancedMesh key={wires.length} ref={mesh} args={[undefined, undefined, Math.max(1, wires.length * PER_LINK)]} frustumCulled={false} raycast={() => null}>
-      <boxGeometry args={[0.11, 0.11, 0.11]} />
-      <meshBasicMaterial toneMapped={false} />
+      <boxGeometry args={[0.05, 0.05, 0.34]} />
+      <meshBasicMaterial toneMapped={false} transparent blending={AdditiveBlending} depthWrite={false} />
     </instancedMesh>
   );
 }

@@ -1,23 +1,14 @@
 import { Html, Line } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { memo, useMemo, useRef } from 'react';
-import { BoxGeometry, BufferGeometry, EdgesGeometry, Float32BufferAttribute, Mesh, type Group } from 'three';
+import { AdditiveBlending, Mesh, type Group } from 'three';
 import { COLOR, ICON, type Level, type Symptom } from '../../lib/health.ts';
 import type { NodeKind } from '../../lib/topology.ts';
 import { lerp, morph, place, slotNow } from './layout.ts';
-import { FILL, NO_HIT, SHAPES, riseOf } from './Nodes.tsx';
+import { NO_HIT, SHAPES, STEEL_DARK, look, riseOf } from './Nodes.tsx';
+import { BLOCK, DECAL, SOFT } from './shapes.ts';
 
 // A folded group: one block per layer, a stack of slabs so it never reads as a single node.
-const BOX = new BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-const SLABS = (() => {
-  const edges = new EdgesGeometry(BOX).getAttribute('position').array as Float32Array;
-  const rings: number[] = [];
-  for (const y of [1 / 3, 2 / 3]) {
-    const c = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
-    c.forEach(([x, z], i) => rings.push(x, y, z, ...[c[(i + 1) % 4][0], y, c[(i + 1) % 4][1]]));
-  }
-  return new BufferGeometry().setAttribute('position', new Float32BufferAttribute([...edges, ...rings], 3));
-})();
 
 /** Footprint grows with the number of members, up to what a folded group's width holds. */
 export const blockFoot = (kind: NodeKind, count: number): [number, number] => [Math.min(2.6, 0.9 + 0.38 * Math.sqrt(count)), kind === 'topic' ? 0.6 : 1];
@@ -43,12 +34,15 @@ interface Props {
 export const Block = memo(function Block({ id, group, kind, count, level, deviation, symptom, origins, abnormal, dark, dim, openable, onOpen }: Props) {
   const ref = useRef<Group>(null);
   const body = useRef<Mesh>(null);
+  const cap = useRef<Group>(null);
   const tag = useRef<Group>(null);
   const height = useRef(SHAPES[kind].h * 1.25);
   const shown = useRef(0);
   const [w, d] = blockFoot(kind, count);
   const color = COLOR[level];
   const alarm = level === 'warn' || level === 'crit';
+  const l = look(level);
+  const fade = dim ? 0.1 : 1;
 
   useFrame((_, dt) => {
     const g = ref.current, m = body.current, s = slotNow(id);
@@ -58,24 +52,36 @@ export const Block = memo(function Block({ id, group, kind, count, level, deviat
     g.scale.setScalar(shown.current);
     height.current = lerp(height.current, lerp(SHAPES[kind].h * 1.25, riseOf(deviation), morph.rise), 1 - Math.exp(-dt * 8));
     m.scale.set(w, height.current, d);
-    tag.current?.position.set(0, height.current + 0.4, 0);
+    cap.current?.position.set(0, height.current, 0);
+    tag.current?.position.set(0, height.current + BLOCK.lidHeight + 0.4, 0);
   });
 
   return (
     <group ref={ref}>
+      <mesh geometry={DECAL} scale={[w * (alarm ? 2.6 : 1.6), 1, d * (alarm ? 2.6 : 1.6)]} position={[0, 0.012, 0]} raycast={NO_HIT} renderOrder={-1}>
+        <meshBasicMaterial key={alarm ? 'light' : 'shadow'} map={SOFT} color={alarm ? color : '#000000'} transparent opacity={fade * (alarm ? 0.45 : 0.55)} depthWrite={false} blending={alarm ? AdditiveBlending : undefined} toneMapped={false} />
+      </mesh>
+      <mesh geometry={BLOCK.plinth} scale={[w, 1, d]} raycast={NO_HIT}>
+        <meshStandardMaterial color={STEEL_DARK} metalness={0.7} roughness={0.42} transparent opacity={fade} />
+      </mesh>
       <mesh
         ref={body}
-        geometry={BOX}
+        geometry={BLOCK.body}
         raycast={openable ? Mesh.prototype.raycast : NO_HIT}
         onPointerOver={(e) => { e.stopPropagation(); if (openable) document.body.style.cursor = 'pointer'; }}
         onPointerOut={() => { document.body.style.cursor = ''; }}
         onClick={(e) => { e.stopPropagation(); if (e.delta < 5) { document.body.style.cursor = ''; onOpen(group); } }}
       >
-        <meshStandardMaterial color={FILL[level] ?? color} emissive={color} emissiveIntensity={alarm ? 0.45 : 0.03} metalness={0.35} roughness={0.45} transparent opacity={dim ? 0.1 : 0.8} depthWrite={!dim} />
-        <lineSegments geometry={SLABS} raycast={NO_HIT}>
-          <lineBasicMaterial color={color} transparent opacity={dim ? 0.12 : level === 'unknown' ? 0.5 : 0.85} toneMapped={false} />
+        <meshStandardMaterial color={l.body} emissive={color} emissiveIntensity={l.bodyGlow} metalness={l.metal} roughness={l.rough} transparent opacity={fade} depthWrite={!dim} />
+        <lineSegments geometry={BLOCK.edges} raycast={NO_HIT}>
+          <lineBasicMaterial color={color} transparent opacity={dim ? 0.12 : l.edgeOpacity} toneMapped={false} />
         </lineSegments>
       </mesh>
+      <group ref={cap} scale={[w, 1, d]}>
+        <mesh geometry={BLOCK.lid} raycast={NO_HIT}>
+          <meshStandardMaterial color={l.lid} emissive={color} emissiveIntensity={l.lidGlow} metalness={alarm ? 0 : 0.6} roughness={alarm ? 0.9 : 0.3} transparent opacity={fade} />
+        </mesh>
+      </group>
       <group ref={tag}>
         {!dim && (
           <Html center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>

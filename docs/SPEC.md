@@ -90,7 +90,12 @@ pods; per consumer group its lag; and recent deploys, migrations and config chan
 - Zoomed out, only origins, the selection and its neighbours are named; other abnormal nodes show an icon.
 - The chassis (panels, plates, normal links and traffic) is steel and white. Cyan, amber, rose and grey appear only
   for state, and hazard stripes only for critical. A deploy or a drift is never drawn in a state colour.
-- The selection is marked by corner brackets that close in on it. The radar (ReactBits) shows while the file loads.
+- A healthy node is dark steel with cyan line work; an alerting one is painted in its state colour, with a lit roof
+  and a pool of that colour on its floor; no data is flat grey. The renderer has no tone mapping, so a state surface
+  is never brighter than its colour: amber pushed past 1 clips to yellow. The steel's reflections come from light
+  panels built in the scene, not a downloaded image.
+- The selection is marked by corner brackets that close in on it, and its name decodes in the inspector (ReactBits
+  DecryptedText). The radar (ReactBits) shows while the file loads.
 
 ## Time: live and replay
 

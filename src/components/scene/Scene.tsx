@@ -1,6 +1,7 @@
-import { Grid } from '@react-three/drei';
+import { Environment, Grid, Lightformer } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
-import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
+import { Bloom, EffectComposer, Noise, SMAA, Vignette } from '@react-three/postprocessing';
+import { BlendFunction } from 'postprocessing';
 import { useLayoutEffect, useMemo, useState } from 'react';
 import { ROLE_RANK, type Claim } from '../../lib/findings.ts';
 import { isAbnormal, type HealthMap } from '../../lib/health.ts';
@@ -11,6 +12,7 @@ import { Mark, Scan, type MarkProps } from './Claims.tsx';
 import { Links, type WireState } from './Links.tsx';
 import { Node, SHAPES } from './Nodes.tsx';
 import { Plates } from './Plates.tsx';
+import { DECAL, SOFT } from './shapes.ts';
 import { Rig, type Frame, type Shot } from './Rig.tsx';
 import { aim, drag, layout, morph } from './layout.ts';
 
@@ -122,16 +124,30 @@ export function Scene({ topo, incident, health, by, folded, view, roots, changes
     <Canvas
       orthographic
       dpr={[1, 2]}
+      gl={{ antialias: false, powerPreference: 'high-performance', stencil: false }}
       camera={{ near: 0.1, far: 300, position: [0, 40, 70] }}
       onCreated={() => { morph.spread = morph.rise = incident ? 1 : 0; setReady(true); }}
       onPointerMissed={(e) => { if (e.type === 'click' && drag.moved < 5) onSelect(null); }}
     >
-      <color attach="background" args={['#07090d']} />
-      <fog attach="fog" args={['#07090d', 75, 125]} />
-      <ambientLight intensity={0.7} />
-      <directionalLight position={[8, 20, 12]} intensity={1.6} color="#e6eef8" />
+      <color attach="background" args={['#06080c']} />
+      <fog attach="fog" args={['#06080c', 80, 135]} />
+      {/* reflections for the steel: a studio of soft panels, rendered once, no image to fetch */}
+      <Environment resolution={256} frames={1}>
+        <Lightformer form="rect" intensity={1.6} color="#e9f0f8" position={[0, 14, 2]} rotation-x={Math.PI / 2} scale={[40, 14, 1]} />
+        <Lightformer form="rect" intensity={2.4} color="#cfe0f2" position={[-6, 5, -16]} scale={[46, 2.2, 1]} />
+        <Lightformer form="rect" intensity={0.9} color="#9fb4cc" position={[-18, 4, 6]} rotation-y={Math.PI / 2} scale={[30, 5, 1]} />
+        <Lightformer form="rect" intensity={0.5} color="#ffffff" position={[18, 3, 8]} rotation-y={-Math.PI / 2} scale={[20, 3, 1]} />
+      </Environment>
+      <ambientLight intensity={0.22} />
+      <hemisphereLight args={['#c6d6ea', '#05070a', 0.5]} />
+      <directionalLight position={[10, 24, 14]} intensity={1.35} color="#eef4fb" />
+      <directionalLight position={[-16, 8, -12]} intensity={0.5} color="#8fb0d4" />
       <Rig incident={incident} shot={shot} frame={frame} insets={insets} onClose={setClose} />
-      <Grid position={[0, -0.8, 0]} args={[60, 60]} cellSize={1} sectionSize={5} cellColor="#10161f" sectionColor="#1d2733" fadeDistance={130} fadeStrength={2} infiniteGrid />
+      {/* a pool of light under the map, so it floats over something */}
+      <mesh geometry={DECAL} position={[0, -0.82, 0]} scale={[lay.width * 1.5, 1, lay.width * 0.9]} raycast={() => null} renderOrder={-3}>
+        <meshBasicMaterial map={SOFT} color="#1a2738" transparent opacity={0.85} depthWrite={false} toneMapped={false} />
+      </mesh>
+      <Grid position={[0, -0.8, 0]} args={[60, 60]} cellSize={1} sectionSize={5} cellThickness={0.6} sectionThickness={1} cellColor="#0f151d" sectionColor="#1c2632" fadeDistance={120} fadeStrength={2.4} infiniteGrid />
       {ready && <Plates lay={lay} hidden={hidden} folded={folded} autoFolded={view.autoFolded} onFold={onFold} />}
       <Links wires={wires} incident={incident} />
       {ready &&
@@ -177,9 +193,11 @@ export function Scene({ topo, incident, health, by, folded, view, roots, changes
       {ready && marks.map((m) => <Mark key={m.target} {...m} />)}
       {ready && scanning && <Scan key={scanning} target={scanning} {...footing(scanning)} />}
       {ready && pick && <Reticle key={pick} id={pick} foot={foot} />}
-      <EffectComposer>
-        <Bloom mipmapBlur intensity={0.75} luminanceThreshold={0.38} luminanceSmoothing={0.2} />
-        <Vignette offset={0.25} darkness={0.55} />
+      <EffectComposer multisampling={0}>
+        <SMAA />
+        <Bloom mipmapBlur intensity={0.85} luminanceThreshold={0.3} luminanceSmoothing={0.22} radius={0.7} />
+        <Noise premultiply blendFunction={BlendFunction.SCREEN} opacity={0.035} />
+        <Vignette offset={0.22} darkness={0.6} />
       </EffectComposer>
     </Canvas>
   );
