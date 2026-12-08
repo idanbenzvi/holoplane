@@ -4,15 +4,11 @@
 import { demoSnapshot, isoAt, minuteAt } from './demo.ts';
 import type { Evidence, InvestigationRequest, RunnerLine } from './findings.ts';
 import { SIGNAL, SYMPTOM, assess, clockText, isAbnormal, type Health, type SignalKey } from './health.ts';
-import { neighbours, reach, type Topology } from './topology.ts';
+import { lagSource, signalSource } from './sources.ts';
+import { linkTransport, neighbours, nodeById, reach, transportName, type Topology } from './topology.ts';
 
-const QUERY: Partial<Record<SignalKey, (name: string) => string>> = {
-  latency: (n) => `histogram_quantile(0.99, sum by (le) (rate(http_server_duration_seconds_bucket{service="${n}"}[5m])))`,
-  errors: (n) => `sum(rate(http_server_requests_total{service="${n}",code=~"5.."}[5m])) / sum(rate(http_server_requests_total{service="${n}"}[5m]))`,
-  inflow: (n) => `sum(rate(kafka_topic_partition_current_offset{topic="${n}"}[5m]))`,
-  cpu: (n) => `sum(rate(container_cpu_usage_seconds_total{pod=~"${n}-.*"}[5m]))`,
-  lag: (n) => `max(kafka_consumergroup_lag_seconds{consumergroup="${n}"})`,
-};
+/** Signals the agent cites with their query: the same queries the map's numbers open in Grafana. */
+const CITED = new Set<SignalKey>(['latency', 'errors', 'inflow', 'cpu', 'lag']);
 
 export function demoInvestigation(topo: Topology, req: InvestigationRequest): RunnerLine[] {
   const t = minuteAt(req.at);
@@ -38,7 +34,10 @@ export function demoInvestigation(topo: Topology, req: InvestigationRequest): Ru
     const s = h(name).state!.signals.find((g) => g.key === key)!;
     const times = (s.worse === 'higher' ? s.value / s.mean : s.mean / s.value).toFixed(1);
     const { label, format } = SIGNAL[key];
-    return { source: 'grafana', text: `${label} ${format(s.value)}, ${times}× its mean of ${format(s.mean)}`, query: QUERY[key]?.(name) };
+    const node = nodeById(topo, id(name));
+    const read = topo.links.find((l) => l.kind === 'consume' && l.to === node.id);
+    const query = signalSource(node, key, read ? { link: read, channel: nodeById(topo, read.from) } : null).query;
+    return { source: 'grafana', text: `${label} ${format(s.value)}, ${times}× its mean of ${format(s.mean)}`, query };
   };
 
   const alerting = topo.nodes.filter((n) => bad(n.id));
@@ -79,7 +78,7 @@ export function demoInvestigation(topo: Topology, req: InvestigationRequest): Ru
       const lag = snap.lag.invoicer;
       claim('invoicer', 'effect', 'high', 'Its liveness probe queries ledger-db and times out, so k8s keeps restarting it. Its consumer group falls behind, and invoice.ready dries up.', [
         { source: 'k8s', text: `CrashLoopBackOff, ${pods.restarts} restarts; liveness probe failed: timeout after 2s`, query: 'kubectl -n billing get events --field-selector involvedObject.name=invoicer' },
-        { source: 'kafka', text: `Group invoicer is ${Math.round(lag.seconds)}s behind on billing.events, against a mean of ${lag.mean}s`, query: QUERY.lag!('invoicer') },
+        { source: 'kafka', text: `Group invoicer is ${Math.round(lag.seconds)}s behind on billing.events, against a mean of ${lag.mean}s`, query: lagSource(topo.links.find((l) => l.kind === 'consume' && l.to === id('invoicer'))!, 'billing.events').query },
       ]);
     }
     // everything else alerting downstream of ledger-db, each tied to the alerting node it depends on
@@ -91,10 +90,10 @@ export function demoInvestigation(topo: Topology, req: InvestigationRequest): Ru
       const parent = neighbours(topo, x, 'causes').find((p) => p === ledgerId || chain.has(p))!;
       const link = topo.links.find((l) => (l.from === x && l.to === parent) || (l.from === parent && l.to === x))!;
       const name = nameOf.get(x)!;
-      const key = hx.symptom && hx.symptom in QUERY ? (hx.symptom as SignalKey) : null;
+      const key = hx.symptom && CITED.has(hx.symptom as SignalKey) ? (hx.symptom as SignalKey) : null;
       claim(name, 'effect', named.has(parent) || parent === ledgerId ? 'high' : 'medium', `${cap(SYMPTOM[hx.symptom!])} since ${clock(hx)}, downstream of ${nameOf.get(parent)}.`, [
         ...(key ? [metric(name, key)] : []),
-        { source: 'topology', text: link.from === x ? `${cap(link.kind)}s ${nameOf.get(parent)}` : `Fed by ${nameOf.get(parent)} through Kafka` },
+        { source: 'topology', text: link.from === x ? `${cap(link.kind)}s ${nameOf.get(parent)}` : `Fed by ${nameOf.get(parent)} through ${transportName(linkTransport(link) ?? 'kafka')}` },
       ]);
     }
     if (writerDrifts) {

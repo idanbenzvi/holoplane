@@ -57,6 +57,33 @@ export interface Snapshot {
 }
 
 export interface Lag { seconds: number; mean: number; messages: number }
+
+/**
+ * One workload's pods, read from Grafana when the node is selected: the kube-prometheus pod and workload dashboards
+ * for CPU and memory, the runtime's own metrics for its heap. Requests and limits come from kube-state-metrics; a
+ * limit may be unset. A pod with no metrics (pending, or not scraped) has null there: no data, never zero.
+ */
+export interface PodMetrics {
+  name: string;
+  phase: 'Running' | 'Pending' | 'CrashLoopBackOff';
+  ready: boolean;
+  restarts: number;
+  /** cores */
+  cpu: { used: number; request: number; limit: number | null } | null;
+  /** bytes, the working set */
+  memory: { used: number; request: number; limit: number | null } | null;
+  /** bytes; max is the runtime's ceiling (the JVM's -Xmx, Go's GOMEMLIMIT, V8's heap limit) */
+  heap: { used: number; max: number | null } | null;
+}
+export interface WorkloadReport {
+  node: string;
+  /** demo minute it was read at */
+  at: number;
+  desired: number;
+  /** the runtime whose heap is read; null when it exports none (Python) */
+  runtime: 'jvm' | 'go' | 'nodejs' | null;
+  pods: PodMetrics[];
+}
 export interface Flow { perMinute: number; mean: number }
 
 export type Level = 'unknown' | 'ok' | 'warn' | 'crit';

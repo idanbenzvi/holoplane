@@ -3,6 +3,7 @@
 // sources change in the file by hand, so no browser can make the server run a command or send a token elsewhere.
 // Tokens are never in the file: it names the environment variable that holds each one.
 import { z } from 'zod';
+import { DASHBOARD_KEYS } from './sources.ts';
 
 const Runner = z.discriminatedUnion('kind', [
   z.object({
@@ -67,6 +68,8 @@ export const SettingsSchema = z
         grafana: Source.extend({
           /** how often the service reads Grafana: node signals, alerts, and each link's rate and lag */
           refreshSeconds: z.number().int().min(5).max(600).default(30),
+          /** the dashboard each number opens, where yours differ from the defaults in src/lib/sources.ts */
+          dashboards: z.partialRecord(z.enum(DASHBOARD_KEYS), z.object({ uid: z.string().min(1).optional(), title: z.string().min(1).optional() })).default({}),
         }).prefault({ tokenEnv: 'GRAFANA_TOKEN' }),
         coralogix: Source.prefault({ tokenEnv: 'CORALOGIX_API_KEY' }),
         kafkaUi: Source.prefault({}),

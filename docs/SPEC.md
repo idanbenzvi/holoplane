@@ -100,10 +100,21 @@ map shows the last read and says when it was taken. A replay shows the moment pi
   dashed through Kafka, dotted through any other queue. A Kafka topic's lid shows partitions, a queue's shows arrows.
   A node a cloud provider runs for us stands in a dashed steel ring. The key names only the queues and providers the
   map has. None of these is a colour: colour is state.
+- **Every number opens where it came from**: its Grafana dashboard, variables set, around the moment shown, with
+  the query in its title (`src/lib/sources.ts`, which the agent's evidence cites too). The two Kubernetes dashboards
+  are kube-prometheus-stack's, under their fixed uids (Compute Resources / Pod and / Workload); the rest differ per
+  Grafana, so until `sources.grafana.dashboards` in the config file gives a uid, a link searches for the title.
+  Without `sources.grafana.url` nothing links, and each number says so. Only http and https addresses become links.
+- **A selected workload's pods** are read from Grafana when it is selected, and with each read after: ready of
+  desired and restarts, then CPU, memory and the runtime's heap (JVM, Go or Node.js; Python exports none), added up
+  and per pod. Bars run to each limit with a tick at the request, in steel: closeness to a limit is read, not
+  signalled, because Holoplane adds no thresholds. A restart loop is the one state colour here (a k8s fact). A
+  pending pod has no metrics, shown as no data. A cronjob has pods only while a job runs.
 - **Pointing at a link** shows what flows along it, as Grafana last said: requests or messages a minute against the
   mean, and for a consumer how far behind it is and how many messages wait. Numbers are white; the lag takes a
   state colour only when an alert fires on it. On a folded bundle it lists the links inside, busiest first. The
-  footer says when Grafana was read and how often.
+  footer says when Grafana was read and how often. A click pins it, so its numbers can be opened; Escape or a
+  click elsewhere lets it go.
 - Missing data shows as unknown, never green.
 - Zoomed out, only origins, the selection and its neighbours are named; other abnormal nodes show an icon.
 - The chassis (panels, plates, normal links and traffic) is steel and white. Cyan, amber, rose and grey appear only

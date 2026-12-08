@@ -1,9 +1,12 @@
 import { motion } from 'motion/react';
 import { DURATION } from '../../lib/demo.ts';
-import { COLOR, SIGNAL, SYMPTOM, alertTone, clockText, count, distance, isAbnormal, type HealthMap, type Signal, type Snapshot } from '../../lib/health.ts';
+import { COLOR, SIGNAL, SYMPTOM, alertTone, clockText, count, distance, isAbnormal, type HealthMap, type Signal, type Snapshot, type WorkloadReport } from '../../lib/health.ts';
+import { flowSource, lagSource, signalSource } from '../../lib/sources.ts';
 import type { Claim, Review } from '../../lib/findings.ts';
 import { channelName, lagKey, linkKey, linkWords, nameOf, nodeById, reach, type Topology } from '../../lib/topology.ts';
 import { ClaimCard } from './Findings.tsx';
+import { Pods } from './Pods.tsx';
+import { Source, type Opener } from './Source.tsx';
 import DecryptedText from '../reactbits/DecryptedText.tsx';
 import SpotlightCard from '../reactbits/SpotlightCard.tsx';
 
@@ -31,6 +34,10 @@ interface Props {
   id: string;
   health: HealthMap;
   snap: Snapshot;
+  /** the selected workload's pods, read from Grafana on selection */
+  workload: WorkloadReport | null;
+  /** where each number opens in Grafana */
+  open: Opener;
   /** the investigation shown, and its claim about this node if it made one */
   finding: { agent: string; claim: Claim | null } | null;
   onReview: (node: string, review: Review) => void;
@@ -38,7 +45,7 @@ interface Props {
   onClose: () => void;
 }
 
-export function Inspector({ topo, id, health, snap, finding, onReview, onSelect, onClose }: Props) {
+export function Inspector({ topo, id, health, snap, workload, open, finding, onReview, onSelect, onClose }: Props) {
   const node = nodeById(topo, id);
   const h = health.get(id)!;
   const bad = (x: string) => isAbnormal(health.get(x));
@@ -53,7 +60,10 @@ export function Inspector({ topo, id, health, snap, finding, onReview, onSelect,
     .filter((c) => bad(c.x))
     .sort((a, b) => (health.get(a.x)!.since ?? 0) - (health.get(b.x)!.since ?? 0));
   const status = h.level === 'unknown' ? 'no data' : h.symptom ? SYMPTOM[h.symptom] : h.deviation > 0.2 ? 'drifting, no alert' : 'normal';
-  const pods = h.state?.pods;
+  // what its lag and message rate refer to: the read that is furthest behind
+  const reads = topo.links.filter((l) => l.kind === 'consume' && l.to === id);
+  const behind = reads.length ? reads.reduce((a, b) => ((snap.lag[lagKey(b)]?.seconds ?? 0) > (snap.lag[lagKey(a)]?.seconds ?? 0) ? b : a)) : null;
+  const via = behind ? { link: behind, channel: nodeById(topo, behind.from) } : null;
 
   return (
     <motion.aside className="plate right deploy" exit={{ x: 24, opacity: 0 }} transition={{ duration: 0.2 }}>
@@ -97,14 +107,16 @@ export function Inspector({ topo, id, health, snap, finding, onReview, onSelect,
         {h.state && h.state.signals.length > 0 && (
           <>
             <h2>Signals against their Grafana mean</h2>
-            <div className="metrics">{h.state.signals.map((g) => <Metric key={g.key} signal={g} color={tone(h.state?.alerts, g.key)} />)}</div>
+            <div className="metrics">
+              {h.state.signals.map((g) => (
+                <Source key={g.key} src={signalSource(node, g.key, via)} open={open} className="metric-src">
+                  <Metric signal={g} color={tone(h.state?.alerts, g.key)} />
+                </Source>
+              ))}
+            </div>
           </>
         )}
-        {pods && (
-          <p className="pods" style={pods.crashLoop || (pods.desired > 0 && pods.ready === 0) ? { color: COLOR.crit } : undefined}>
-            pods {pods.ready}/{pods.desired} ready · {pods.restarts} restarts{pods.crashLoop ? ' · CrashLoopBackOff' : ''}
-          </p>
-        )}
+        {node.workload && h.level !== 'unknown' && <Pods node={node} report={workload} open={open} />}
         {h.state && h.state.alerts.length > 0 && (
           <>
             <h2>Grafana alerts firing</h2>
@@ -140,14 +152,23 @@ export function Inspector({ topo, id, health, snap, finding, onReview, onSelect,
           const flow = snap.flows[linkKey(l)];
           const lagColor = lag ? tone(health.get(l.to)?.state?.alerts, 'lag') : null;
           return (
-            <button key={`${l.from}>${l.to}`} className="link" onClick={() => onSelect(other)}>
-              <span>{l.from === id ? '→' : '←'} {nameOf(topo, other)}</span>
+            <div key={`${l.from}>${l.to}`} className="link">
+              <button onClick={() => onSelect(other)}>{l.from === id ? '→' : '←'} {nameOf(topo, other)}</button>
               <small>
-                {linkWords(l)} · {flow ? `${count(flow.perMinute)}/min` : 'no data'}
-                {lag && <em style={lagColor ? { color: lagColor } : undefined}> · {Math.round(lag.seconds)}s behind, mean {lag.mean}s</em>}
+                {linkWords(l)} ·{' '}
+                {flow ? <Source src={flowSource(l, nodeById(topo, l.from), nodeById(topo, l.to))} open={open}>{count(flow.perMinute)}/min</Source> : 'no data'}
+                {lag && (
+                  <>
+                    {' · '}
+                    <Source src={lagSource(l, nameOf(topo, l.from))} open={open}>
+                      <em style={lagColor ? { color: lagColor } : undefined}>{Math.round(lag.seconds)}s behind</em>
+                    </Source>
+                    , mean {lag.mean}s
+                  </>
+                )}
                 {!l.evidence.includes('runtime') && <em className="unseen"> · not seen running ({l.evidence.join(', ')})</em>}
               </small>
-            </button>
+            </div>
           );
         })}
       </div>

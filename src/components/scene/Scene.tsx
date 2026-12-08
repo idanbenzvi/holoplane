@@ -9,6 +9,7 @@ import { LAYERS, nameOf, nodeById, reach, type Topology } from '../../lib/topolo
 import type { GroupBy, Projection } from '../../lib/view.ts';
 import { Block, Reticle, blockFoot } from './Blocks.tsx';
 import { Mark, Scan, type MarkProps } from './Claims.tsx';
+import type { Opener } from '../ui/Source.tsx';
 import { LinkTip, type Sample } from './LinkTip.tsx';
 import { Links, type WireState } from './Links.tsx';
 import { Node, SHAPES } from './Nodes.tsx';
@@ -24,6 +25,7 @@ interface Props {
   /** what Grafana said, and when it was read: hovering a link shows its rate and lag */
   snap: Snapshot;
   sample: Sample;
+  open: Opener;
   by: GroupBy;
   /** groups folded by hand: they narrow to their blocks */
   folded: Set<string>;
@@ -45,7 +47,7 @@ interface Props {
   onFold: (group: string) => void;
 }
 
-export function Scene({ topo, incident, health, snap, sample, by, folded, view, roots, changes, selected, hovered, hidden, claims, checking, shot, insets, onSelect, onHover, onFold }: Props) {
+export function Scene({ topo, incident, health, snap, sample, open, by, folded, view, roots, changes, selected, hovered, hidden, claims, checking, shot, insets, onSelect, onHover, onFold }: Props) {
   // <Html> labels mounted before the canvas connects its events are lost, so wait for it
   const [ready, setReady] = useState(false);
   const [close, setClose] = useState(false);
@@ -118,15 +120,15 @@ export function Scene({ topo, incident, health, snap, sample, by, folded, view, 
   const scanning = checking ? view.drawnAs.get(checking) : null;
 
   // a hovered link's numbers; a folded end is named by its group and layer, or its engine
-  const tipFor = useCallback((id: string) => {
+  const tipFor = useCallback((id: string, pinned: boolean) => {
     const bundle = view.bundles.find((b) => b.id === id);
     if (!bundle) return null;
     const endName = (drawn: string) => {
       const block = view.blocks.find((x) => x.id === drawn);
       return block ? (block.label ?? `${block.group} ${LAYERS[block.layer].name.toLowerCase()}`) : nameOf(topo, drawn);
     };
-    return <LinkTip bundle={bundle} topo={topo} snap={snap} health={health} sample={sample} endName={endName} />;
-  }, [view, topo, snap, health, sample.live, sample.at, sample.every]);
+    return <LinkTip bundle={bundle} topo={topo} snap={snap} health={health} sample={sample} endName={endName} open={open} pinned={pinned} />;
+  }, [view, topo, snap, health, sample.live, sample.at, sample.every, open]);
 
   const pick = selected ? view.drawnAs.get(selected) : null;
   const foot = useMemo<[number, number]>(() => {

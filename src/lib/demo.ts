@@ -1,6 +1,7 @@
 // Invented demo estate and one scripted incident. Nothing here is measured.
 // `npm run demo:topology` writes the estate to public/demo/topology.json, which is what the viewer loads.
-import type { Alert, Pods, Signal, SignalKey, Snapshot, Symptom } from './health.ts';
+import type { Alert, PodMetrics, Pods, Signal, SignalKey, Snapshot, Symptom, WorkloadReport } from './health.ts';
+import { runtimeOf } from './sources.ts';
 import { LAYERS, isAsync, lagKey, linkKey, schemeOf, type Evidence, type LinkKind, type Topology, type TopoLink, type TopoNode } from './topology.ts';
 
 const DOMAINS = ['Identity', 'Billing', 'Fulfilment', 'Catalog', 'Support', 'Analytics'];
@@ -344,6 +345,66 @@ export function demoSnapshot(topo: Topology, t: number): Snapshot {
 
   const events = EVENTS.filter((e) => e.at <= t).map((e) => ({ at: e.at, node: idOf(e.name), text: e.text }));
   return { at: t, nodes, lag, flows, events };
+}
+
+const MiB = 2 ** 20;
+/** k8s-style random suffixes, from a seed: the letters k8s uses, without vowels. */
+const suffix = (seed: number, length: number) => {
+  const abc = 'bcdfghjklmnpqrstvwxz2456789';
+  let out = '';
+  let x = seed >>> 0;
+  for (let i = 0; i < length; i++) {
+    // mix the bits, so seeds a step apart give unrelated names
+    x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
+    x = (x ^ (x >>> 16)) >>> 0;
+    out += abc[x % abc.length];
+  }
+  return out;
+};
+
+/**
+ * One workload's pods at minute `t`, as the service would read them from Grafana when the node is selected. They
+ * agree with the snapshot: its pod count, restarts, restart loop and CPU signal. Null when Grafana has nothing on it.
+ */
+export function demoWorkload(topo: Topology, id: string, t: number): WorkloadReport | null {
+  const n = topo.nodes.find((x) => x.id === id);
+  if (!n?.workload || DARK.has(n.name)) return null;
+  const runtime = runtimeOf(n);
+  // a cronjob's pods exist only while a job runs; the demo's run at night
+  if (n.workload === 'cronjob') return { node: id, at: t, desired: 0, runtime, pods: [] };
+  const state = demoSnapshot(topo, t).nodes[id];
+  const pods = state?.pods;
+  if (!pods) return null;
+  const h = hash(n.name);
+  const f = FAULTS[id];
+  const s = strength(f, t);
+  // the CPU signal is the share of the CPU limit in use
+  const load = (state.signals.find((g) => g.key === 'cpu')?.value ?? 30) / 100;
+  const request = [0.25, 0.5, 1][h % 3];
+  const memRequest = [256, 512, 1024][Math.floor(h / 8) % 3] * MiB;
+  const replicaSet = suffix(h, 10);
+  const pending = pods.desired - pods.ready;
+  const list: PodMetrics[] = Array.from({ length: pods.desired }, (_, i) => {
+    const ph = hash(`${n.name}#${i}`);
+    const name = `${n.name}-${replicaSet}-${suffix(ph, 5)}`;
+    const restarts = Math.floor(pods.restarts / pods.desired) + (i < pods.restarts % pods.desired ? 1 : 0);
+    // pods that cannot be scheduled have no metrics at all
+    if (!pods.crashLoop && i >= pods.desired - pending) return { name, phase: 'Pending', ready: false, restarts: 0, cpu: null, memory: null, heap: null };
+    const jitter = 0.85 + (ph % 30) / 100;
+    const looping = pods.crashLoop;
+    const used = looping ? 0.012 * jitter : Math.min(0.98, load * jitter) * 2 * request;
+    const memory = memRequest * (looping ? 0.3 : 0.55 + (ph % 25) / 100) * (f?.symptom === 'cpu' ? 1 + 0.4 * s : 1);
+    const limit = 2 * memRequest;
+    const heap = runtime === 'jvm' ? { used: memory * 0.55, max: limit * 0.75 }
+      : runtime === 'go' ? { used: memory * 0.62, max: limit * 0.9 }
+      : runtime === 'nodejs' ? { used: memory * 0.48, max: limit * 0.75 }
+      : null;
+    return {
+      name, phase: looping ? 'CrashLoopBackOff' : 'Running', ready: !looping, restarts,
+      cpu: { used, request, limit: 2 * request }, memory: { used: memory, request: memRequest, limit }, heap,
+    };
+  });
+  return { node: id, at: t, desired: pods.desired, runtime, pods: list };
 }
 
 /** Every event in the demo window, for the timeline. */

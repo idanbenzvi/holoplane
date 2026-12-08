@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DATA_DRIFT, layout } from '../src/components/scene/layout.ts';
-import { demoSnapshot, demoTopology, FAULTS, isoAt, minuteAt } from '../src/lib/demo.ts';
+import { demoSnapshot, demoTopology, demoWorkload, FAULTS, isoAt, minuteAt } from '../src/lib/demo.ts';
+import { grafanaUrl, podSource, signalSource, workloadSource } from '../src/lib/sources.ts';
 import { demoInvestigation } from '../src/lib/demo-investigation.ts';
 import { apply, claimedNodes, InvestigationRequest, RunnerLine } from '../src/lib/findings.ts';
 import { assess, assessNode, isAbnormal, notifiable, origins } from '../src/lib/health.ts';
@@ -110,6 +111,32 @@ for (const l of topo.links) {
 const stuck = topo.links.find((l) => l.kind === 'consume' && l.to === byName('invoicer'));
 assert(snap20.flows[linkKey(stuck)].perMinute < 0.1 * snap20.flows[linkKey(stuck)].mean, 'a consumer in a restart loop reads almost nothing');
 assert(snap20.lag[lagKey(stuck)].messages > 1000, 'and messages pile up behind it');
+// pods: what the inspector reads on selection agrees with the snapshot; a pod with no metrics has none, not zeros
+for (const n of topo.nodes.filter((x) => x.workload === 'deployment')) {
+  const w = demoWorkload(topo, n.id, 25), pods = demoSnapshot(topo, 25).nodes[n.id]?.pods;
+  if (!pods) { assert.equal(w, null, `${n.name} has no data, so no pods`); continue; }
+  assert.equal(w.pods.length, pods.desired);
+  assert.equal(w.pods.filter((p) => p.ready).length, pods.ready, `${n.name} ready pods`);
+  assert.equal(w.pods.reduce((s, p) => s + p.restarts, 0), pods.restarts, `${n.name} restarts`);
+  assert.equal(w.pods.every((p) => p.phase === 'CrashLoopBackOff'), pods.crashLoop);
+  for (const p of w.pods) {
+    if (p.phase === 'Pending') assert(p.cpu === null && p.memory === null && p.heap === null, 'a pending pod has no metrics');
+    else assert(p.cpu.used <= p.cpu.limit && p.memory.used <= p.memory.limit, `${p.name} within its limits`);
+    assert.equal(p.heap === null || p.phase === 'Pending', w.runtime === null || p.phase === 'Pending', 'a heap only where the runtime exports one');
+  }
+}
+assert.equal(demoWorkload(topo, byName('dunning-svc'), 25).pods.length, 0, 'a cronjob has no pods between jobs');
+// every number opens its dashboard: a fixed uid with its variables, a title search without one, nothing without Grafana
+const inv = topo.nodes.find((n) => n.name === 'invoicer');
+assert.equal(grafanaUrl('', {}, workloadSource(inv, 'cpu'), isoAt(20)), null, 'no Grafana address, no link');
+assert.equal(grafanaUrl('javascript:alert(1)', {}, workloadSource(inv, 'cpu'), isoAt(20)), null, 'only http and https');
+const podUrl = new URL(grafanaUrl('https://g.example/', {}, podSource(inv, 'invoicer-x', 'cpu'), isoAt(20)));
+assert.equal(podUrl.pathname, '/d/6581e46e4e5c7ba40a07646395ef7b23');
+assert.deepEqual([podUrl.searchParams.get('var-namespace'), podUrl.searchParams.get('var-pod')], ['billing', 'invoicer-x']);
+assert(Number(podUrl.searchParams.get('from')) < Date.parse(isoAt(20)) && Number(podUrl.searchParams.get('to')) > Date.parse(isoAt(20)));
+assert.equal(grafanaUrl('https://g.example', {}, signalSource(inv, 'latency', null), isoAt(20)), 'https://g.example/dashboards?query=HTTP%20service%20overview');
+assert(grafanaUrl('https://g.example', { service: { uid: 'red' } }, signalSource(inv, 'latency', null), isoAt(20)).startsWith('https://g.example/d/red?'), 'the file can give a uid');
+
 // folding keeps Kafka, queues and HTTP in separate bundles
 for (const b of project(topo, view({ folded: { domain: foldable(topo, 'domain'), owner: [] } }), h20, roots20).bundles) {
   assert(b.links.every((l) => linkStyle(l) === b.style), `bundle ${b.id} mixes link styles`);
@@ -224,6 +251,8 @@ assert.throws(() => edit(defaults, { investigations: { runner: 'nope' } }), /no 
 assert.equal(defaults.sources.grafana.refreshSeconds, 30, 'Grafana is read every 30 s unless the file says otherwise');
 assert.equal(edit(defaults, { sources: { grafana: { refreshSeconds: 5 } } }).sources.grafana.refreshSeconds, 30, 'the dialog cannot change it');
 assert.throws(() => parseSettings({ sources: { grafana: { refreshSeconds: 1 } } }));
+assert.deepEqual(edit(defaults, { sources: { grafana: { dashboards: { pod: { uid: 'x' } } } } }).sources.grafana.dashboards, {}, 'nor the dashboards');
+assert.throws(() => parseSettings({ sources: { grafana: { dashboards: { nope: { uid: 'x' } } } } }));
 
 // Claude Code runs: the dialog cannot add one; the file can, and its defaults deny edits
 const withClaude = parseSettings({ runners: { claude: { kind: 'claude', skill: 'ops:investigate', allowedTools: ['Bash(kubectl get *)'] } }, investigations: { runner: 'claude' } });

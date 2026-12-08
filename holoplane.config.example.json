@@ -24,7 +24,12 @@
     }
   },
   "sources": {
-    "grafana": { "url": "", "tokenEnv": "GRAFANA_TOKEN", "refreshSeconds": 30 },
+    "grafana": {
+      "url": "",
+      "tokenEnv": "GRAFANA_TOKEN",
+      "refreshSeconds": 30,
+      "dashboards": { "service": { "uid": "your-red-dashboard-uid" }, "kafka": { "uid": "your-kafka-dashboard-uid" } }
+    },
     "coralogix": { "url": "", "tokenEnv": "CORALOGIX_API_KEY" },
     "kafkaUi": { "url": "", "tokenEnv": "" },
     "kubernetes": { "context": "" }

@@ -1,6 +1,6 @@
 import { Html, Line } from '@react-three/drei';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AdditiveBlending, Color, Object3D, Vector3, type InstancedMesh } from 'three';
 import { COLOR } from '../../lib/health.ts';
 import type { LinkStyle } from '../../lib/topology.ts';
@@ -41,7 +41,7 @@ const DASH: Record<LinkStyle, { dashed: boolean; dashSize: number; gapSize: numb
   kafka: { dashed: true, dashSize: 0.28, gapSize: 0.18 },
   queue: { dashed: true, dashSize: 0.05, gapSize: 0.13 },
 };
-type Tip = (id: string, point: Vector3 | null) => void;
+type Tip = (id: string, point: Vector3 | null, pin?: boolean) => void;
 
 const Wire = memo(function Wire({ id, from, to, style, count, lit, dim, hot, crit, incident, hover, onTip }: WireState & { incident: boolean; hover: boolean; onTip: Tip }) {
   const ref = useRef<LineRef>(null);
@@ -78,6 +78,7 @@ const Wire = memo(function Wire({ id, from, to, style, count, lit, dim, hot, cri
       onPointerOver={over}
       onPointerMove={over}
       onPointerOut={() => onTip(id, null)}
+      onClick={(e) => { if (dim || e.delta > 5) return; e.stopPropagation(); onTip(id, e.point, true); }}
     />
   );
 });
@@ -147,10 +148,23 @@ function Packets({ wires, incident }: { wires: WireState[]; incident: boolean })
   );
 }
 
-/** A hovered link says what flows along it, next to the pointer. */
-export function Links({ wires, incident, tipFor }: { wires: WireState[]; incident: boolean; tipFor: (id: string) => ReactNode }) {
+/**
+ * A hovered link says what flows along it, next to the pointer. A click pins it, so its numbers can be opened in
+ * Grafana; Escape or a click anywhere else lets it go.
+ */
+export function Links({ wires, incident, tipFor }: { wires: WireState[]; incident: boolean; tipFor: (id: string, pinned: boolean) => ReactNode }) {
   const [tip, setTip] = useState<{ id: string; point: Vector3 } | null>(null);
-  const onTip = useCallback<Tip>((id, point) => {
+  const [pinned, setPinned] = useState<{ id: string; point: Vector3 } | null>(null);
+  useEffect(() => {
+    if (!pinned) return;
+    const away = (e: PointerEvent) => { if (!(e.target as Element | null)?.closest?.('.link-tip')) setPinned(null); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setPinned(null); };
+    window.addEventListener('pointerdown', away, true);
+    window.addEventListener('keydown', esc);
+    return () => { window.removeEventListener('pointerdown', away, true); window.removeEventListener('keydown', esc); };
+  }, [pinned]);
+  const onTip = useCallback<Tip>((id, point, pin) => {
+    if (pin && point) { setPinned({ id, point: point.clone() }); return; }
     setTip((cur) => {
       if (!point) return cur?.id === id ? null : cur;
       // follow the pointer along the line, without redrawing for every pixel
@@ -158,14 +172,16 @@ export function Links({ wires, incident, tipFor }: { wires: WireState[]; inciden
       return { id, point: point.clone() };
     });
   }, []);
-  const shown = tip && wires.some((w) => w.id === tip.id && !w.dim) ? tip : null;
+  const drawn = <T extends { id: string }>(t: T | null) => (t && wires.some((w) => w.id === t.id && !w.dim) ? t : null);
+  const stuck = drawn(pinned);
+  const shown = stuck ?? drawn(tip);
   return (
     <>
-      {wires.map((w) => <Wire key={w.id} {...w} incident={incident} hover={shown?.id === w.id} onTip={onTip} />)}
+      {wires.map((w) => <Wire key={w.id} {...w} incident={incident} hover={shown?.id === w.id || tip?.id === w.id} onTip={onTip} />)}
       <Packets wires={wires} incident={incident} />
       {shown && (
-        <Html position={shown.point} zIndexRange={[20, 10]} style={{ pointerEvents: 'none' }}>
-          {tipFor(shown.id)}
+        <Html position={shown.point} zIndexRange={[20, 10]} style={{ pointerEvents: stuck ? 'auto' : 'none' }}>
+          {tipFor(shown.id, !!stuck)}
         </Html>
       )}
     </>

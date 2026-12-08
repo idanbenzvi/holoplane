@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { DURATION, demoEvents, demoSnapshot, minuteAt } from '../lib/demo.ts';
+import { DURATION, demoEvents, demoSnapshot, demoWorkload, isoAt, minuteAt } from '../lib/demo.ts';
+import { DEFAULT_DASHBOARDS, grafanaUrl } from '../lib/sources.ts';
 import { claimedNodes, standing, type TimelineEntry } from '../lib/findings.ts';
 import { assess, clockText, isAbnormal, notifiable, origins, type Level } from '../lib/health.ts';
 import { nameOf, nodeById, parseTopology, type Topology } from '../lib/topology.ts';
@@ -12,6 +13,7 @@ import { InvestigationPanel } from './ui/Findings.tsx';
 import { Inspector } from './ui/Inspector.tsx';
 import { LeftPanel } from './ui/LeftPanel.tsx';
 import { Search } from './ui/Search.tsx';
+import type { Opener } from './ui/Source.tsx';
 import { SettingsDialog } from './ui/Settings.tsx';
 import { Timeline } from './ui/Timeline.tsx';
 import { TopBar, type Mode } from './ui/TopBar.tsx';
@@ -128,6 +130,14 @@ function Console({ topo }: { topo: Topology }) {
   const sampled = live ? Math.floor((now * 60) / every + 1e-6) * (every / 60) : t;
   const sample = useMemo(() => ({ live, at: sampled, every }), [live, sampled, every]);
   const snap = useMemo(() => demoSnapshot(topo, sampled), [topo, sampled]);
+  // a selected workload's pods, read on selection and with every Grafana read after
+  const workload = useMemo(() => (selected ? demoWorkload(topo, selected, sampled) : null), [topo, selected, sampled]);
+  // every number opens its Grafana dashboard around the moment shown, once the config file gives Grafana's address
+  const grafana = service.settings?.sources.grafana;
+  const open = useMemo<Opener>(() => (src) => ({
+    href: grafanaUrl(grafana?.url ?? '', grafana?.dashboards ?? {}, src, isoAt(sampled)),
+    dashboard: grafana?.dashboards?.[src.dashboard]?.title ?? DEFAULT_DASHBOARDS[src.dashboard].title,
+  }), [grafana, sampled]);
   const health = useMemo(() => assess(topo, snap), [topo, snap]);
   const roots = useMemo(() => origins(topo, health), [topo, health]);
   const rootIds = useMemo(() => new Set(roots.map((r) => r.id)), [roots]);
@@ -247,6 +257,7 @@ function Console({ topo }: { topo: Topology }) {
         health={health}
         snap={snap}
         sample={sample}
+        open={open}
         by={view.by}
         folded={folded}
         view={projection}
@@ -307,6 +318,8 @@ function Console({ topo }: { topo: Topology }) {
             id={selected}
             health={health}
             snap={snap}
+            workload={workload}
+            open={open}
             finding={findings ? { agent: findings.agent, claim: findings.claims.find((c) => c.node === selected) ?? null } : null}
             onReview={(node, r) => findings && act(service.review(findings.id, node, r))}
             onSelect={select}
