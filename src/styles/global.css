@@ -261,7 +261,9 @@ kbd { display: inline-block; font: 10.5px/1.5 var(--font-mono); padding: 0 4px; 
 /* ---------- findings: an agent's claims, in their own colour ---------- */
 .findings h1 { font-size: 19px; padding-right: 20px; }
 .inv-pick { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; }
-.inv-status { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; color: var(--stencil-2); font: 500 12px var(--font-mono); }
+.inv-status { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0 0; color: var(--stencil-2); font: 500 12px var(--font-mono); }
+.inv-status > small { flex-basis: 100%; margin-top: -6px; font: 11px var(--font-body); color: var(--stencil-3, var(--stencil-2)); }
+.resume { display: block; margin-top: 4px; padding: 3px 5px; background: #0a0d12; font: 10.5px/1.45 var(--font-mono); color: var(--stencil-2); word-break: break-all; user-select: all; }
 .inv-running { padding: 8px 8px 8px 10px; background: var(--claim-faint); box-shadow: inset 2px 0 0 var(--claim); font-family: var(--font-body); color: var(--stencil); }
 .inv-running span { flex: 1; }
 .inv-running small { margin-top: 2px; }

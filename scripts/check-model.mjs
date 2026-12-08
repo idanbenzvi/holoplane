@@ -7,6 +7,7 @@ import { apply, claimedNodes, InvestigationRequest, RunnerLine } from '../src/li
 import { assess, assessNode, isAbnormal, notifiable, origins } from '../src/lib/health.ts';
 import { edit, parseSettings } from '../src/lib/settings.ts';
 import { parseTopology, reach } from '../src/lib/topology.ts';
+import { claudeArgs, claudePrompt, readEvent, stopReason } from '../service/claude.ts';
 import { groupNames, groupOf, NO_OWNER, project } from '../src/lib/view.ts';
 
 // the file the viewer loads is valid and matches the generator
@@ -168,5 +169,43 @@ assert.equal(edited.investigations.start, 'on-critical');
 assert.deepEqual(Object.keys(edited.runners), ['demo']);
 assert.equal(edited.sources.grafana.url, '');
 assert.throws(() => edit(defaults, { investigations: { runner: 'nope' } }), /no runner named nope/);
+
+// Claude Code runs: the dialog cannot add one; the file can, and its defaults deny edits
+const withClaude = parseSettings({ runners: { claude: { kind: 'claude', skill: 'ops:investigate', allowedTools: ['Bash(kubectl get *)'] } }, investigations: { runner: 'claude' } });
+const cr = withClaude.runners.claude;
+assert.equal(cr.command, 'claude');
+assert.deepEqual(cr.disallowedTools, ['Edit', 'Write', 'NotebookEdit'], 'an investigation changes nothing unless the file says otherwise');
+assert.deepEqual(Object.keys(edit(defaults, { runners: { c: { kind: 'claude' } } }).runners), ['demo'], 'the dialog cannot add a Claude Code runner');
+const args = claudeArgs(cr, '/tmp/x.mcp.json');
+const after = (flag) => args[args.indexOf(flag) + 1];
+assert.equal(after('--permission-mode'), 'dontAsk', 'anything the runner does not allow is denied, never asked');
+assert.ok(!args.some((a) => /dangerously|bypass/i.test(a)), 'permissions are never bypassed');
+for (const t of ['mcp__holoplane', 'Skill', 'Bash(kubectl get *)']) assert.ok(args.slice(args.indexOf('--allowedTools')).includes(t), `${t} is allowed`);
+assert.equal(after('--output-format'), 'stream-json');
+const prompt = claudePrompt({ ...ask(20), alerting: [{ node: ledger, level: 'crit', cause: 'ledger p99', since: isoAt(6) }], chainTops: [ledger] }, topo, cr.skill);
+assert.match(prompt, /ops:investigate skill/);
+assert.match(prompt, /ledger-db \(pg:/, 'the prompt names what is alerting, with ids');
+assert.match(prompt, /not a cause/, 'chain tops are a topology fact in the prompt too');
+const read = (e) => readEvent(JSON.stringify(e), { label: 'Claude Code', skill: 'ops:investigate', resolve: (r) => (r === 'ledger-db' ? ledger : undefined) });
+assert.ok(read({ type: 'system', subtype: 'init', mcp_servers: [{ name: 'holoplane', status: 'failed' }] }).some((n) => n.fatal), "no Holoplane tools: the run stops, it could not report");
+assert.ok(read({ type: 'system', subtype: 'init', mcp_servers: [], mcp_server_errors: [{ name: 'holoplane', type: 'invalid_config', message: 'm' }] }).some((n) => n.fatal));
+const init = read({ type: 'system', subtype: 'init', model: 'claude-opus-5-5', session_id: 's1', mcp_servers: [{ name: 'holoplane', status: 'connected' }], skills: ['other:thing'] });
+assert.ok(!init.some((n) => n.fatal));
+assert.ok(init.some((n) => n.agent === 'Claude Code (claude-opus-5-5)') && init.some((n) => n.session === 's1'));
+assert.ok(init.some((n) => /no skill named ops:investigate/.test(n.problem ?? '')), 'a missing skill is shown');
+const steps = read({ type: 'assistant', message: { content: [
+  { type: 'tool_use', name: 'Bash', input: { command: 'curl -H "Authorization: Bearer SECRET" x', description: 'Query Grafana for ledger p99' } },
+  { type: 'tool_use', name: 'mcp__holoplane__get_node', input: { node: 'ledger-db' } },
+  { type: 'tool_use', name: 'mcp__holoplane__report_claim', input: {} },
+  { type: 'tool_use', name: 'TodoWrite', input: {} },
+] } }).map((n) => n.step);
+assert.equal(steps.length, 2, 'report tools and bookkeeping make no steps');
+assert.ok(!JSON.stringify(steps).includes('SECRET'), 'steps show descriptions, never commands');
+assert.equal(steps[1].node, ledger, 'reading a node on the map marks it');
+const result = read({ type: 'result', subtype: 'error_max_budget_usd', is_error: true, result: '', total_cost_usd: 1.5, num_turns: 9, permission_denials: [{ tool_name: 'Bash' }, { tool_name: 'Bash' }] });
+assert.ok(result.some((n) => /denied Bash: .*allowedTools/.test(n.problem ?? '')), 'denials are shown with how to allow them');
+const end = result.find((n) => n.result).result;
+assert.equal(end.ok, false);
+assert.match(stopReason(end), /maxBudgetUsd/);
 
 console.log('model ok:', topo.nodes.length, 'nodes,', topo.links.length, 'links,', teams.length, 'teams; chain tops at 14:20:', origins(topo, h20).map((o) => `${name(o.id)} (${o.affected} alerting downstream)`).join(', '), `; investigation at 14:20: ${inv20.claims.length} claims`);

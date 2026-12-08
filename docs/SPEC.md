@@ -3,8 +3,8 @@
 An axonometric monitoring tool for a Kafka-based microservice estate: HUD precision, a game-like map you learn, and
 infographic clarity. Status: the viewer runs on an invented estate and a simulated Grafana and k8s feed, through
 the same health rules the real service will use. The service runs (settings, the clock, investigations through a
-scripted demo agent); its metric feed is still the simulation. Discovery, MCP and Slack notifications are design
-only.
+scripted demo agent or Claude Code, and MCP tools for the agent of a running investigation); its metric feed is
+still the simulation. Discovery, the general MCP server and Slack notifications are design only.
 
 ## Parts
 
@@ -13,7 +13,8 @@ only.
  discover → review → write ──▶  topology file                ──▶ viewer (Structure / Incident, live or replay)
                                 + metric queries             ──▶ screen and Slack notifications
                                 + incoming alerts            ──▶ MCP ──▶ any agent
-                                + investigation runner  ◀──▶ investigation agent (command or webhook)
+                                + investigation runner  ◀──▶ investigation agent (command, webhook, Claude Code)
+                                + MCP for that agent    ◀──  reads facts, reports findings
 ```
 
 ## Discovery skill
@@ -119,9 +120,28 @@ change a node's colour, height or label. Contract: `src/lib/findings.ts`.
   and the query or link that shows it), `event` (its timeline), and `done` with a summary. A claim without evidence,
   or about a node that is not on the map, is refused and listed as a problem, not dropped silently. Evidence links
   must be http or https.
-- **Runners**: a command, spawned without a shell, reading the request on stdin and writing lines to stdout; or a
-  webhook, which gets the request with a callback URL and a one-time token, and posts its lines back. The demo
-  runner is `scripts/demo-investigator.mjs`. A run past the time limit is stopped.
+- **Runners**: a command, spawned without a shell, reading the request on stdin and writing lines to stdout; a
+  webhook, which gets the request and posts its lines back; or Claude Code (below). Every run gets a token that
+  lasts as long as the investigation, a callback URL for lines, and the address of Holoplane's MCP tools (below),
+  whichever way it prefers to answer. The demo runner is `scripts/demo-investigator.mjs`. A run past the time limit
+  is stopped; a process that reported `done` gets a minute to exit by itself.
+- **Claude Code** (`service/claude.ts`): the person's own Claude Code, headless (`claude -p`), with its installed
+  plugins and skills, so an investigation skill in a plugin runs as it would in a terminal. The request becomes the
+  prompt (question, moment, what is alerting, chain tops, and the skill to use); Holoplane's contract for the agent
+  is appended to the system prompt; the MCP config gives it Holoplane's tools with the run's token (in a file only
+  the owner can read, deleted when the run ends). Claude Code's own tool calls show as steps, by name and
+  description only, never commands or contents. The init event is checked: no Holoplane tools stops the run (the
+  agent could not report); a plugin that failed to load, or a missing skill, is listed as a problem. The result
+  gives the cost estimate and turns; if the agent never called `finish`, its last message becomes the summary. Its
+  session id is shown, to continue the conversation with `claude --resume`.
+- **Permissions for Claude Code**: dontAsk mode. The agent may use Holoplane's tools, the skill, what Claude Code
+  allows anyway (reads in its folder, read-only commands), and the rules in the runner's `allowedTools`; anything
+  else that would ask is denied, and each denied tool is listed as a problem with where to allow it. Edits are
+  denied outright (`disallowedTools`). Never bypassed. It runs in an empty folder in the data folder unless `cwd`
+  says otherwise, because a folder's project settings, hooks and MCP servers load in `-p` mode without a trust
+  prompt. Runner fields: `command`, `skill`, `pluginDirs`, `allowedTools`, `disallowedTools`, `cwd`, `model`,
+  `maxBudgetUsd`, `serviceUrl` (how Claude Code reaches the service; by default the address the viewer uses),
+  `extraArgs`. Example: `holoplane.config.example.json`.
 - **On the map**: while it runs, a sweeping ring shows the node being checked. Each claim gets a ring (double for
   the cause, dashed for effects); cause, contributing and ruled-out also get a label over the node's own. A folded
   block shows its strongest claim. Claimed nodes stay in the incident-only view; ruled-out ones do not join it.
@@ -168,19 +188,25 @@ opens the same view.
 
 ## MCP tools
 
-For agents to query Holoplane: `get_state(service, at)`, `get_dependencies(service, direction)`,
-`what_changed(since)`, `get_investigation(id)`, `propose_correction(link)` (queued for a person). An investigation
-agent can use these to read facts at the moment it was asked about. Starting an investigation goes the other way,
-through a runner (above): MCP lets an agent call Holoplane, not Holoplane start an agent.
+Built, for the agent of a running investigation (`service/tools.ts`, streamable HTTP at `/api/mcp`, stateless, the
+run's bearer token): `get_state(at)` (what is alerting, no data, chain tops, changes), `get_node(node, at)` (state,
+signals against the mean, alerts, pods, consumer lag, changes, neighbours upstream and downstream), `get_map(domain)`;
+and `report_step`, `report_claim`, `report_event`, `finish`, which take the same lines as the protocol and answer
+whether each was taken, so the agent can fix a refused one. Times are limited to the request's window; nodes go by
+id or name. The token ends with the investigation.
+
+Not built: the same tools for any agent outside an investigation, with `what_changed(since)`,
+`get_investigation(id)` and `propose_correction(link)` (queued for a person). Starting an investigation goes the
+other way, through a runner: MCP lets an agent call Holoplane, not Holoplane start an agent.
 
 ## Build order
 
 1. Topology file schema (done: validated JSON, namespaced ids)
 2. Discovery skill on one domain
 3. Viewer on real metrics (health rules, views, live and replay done, fed by a simulation)
-4. Investigations (contract, runners, settings and the overlay done, with a scripted demo agent; next: wire the
-   real investigation skill as a webhook or command runner)
-5. MCP server
+4. Investigations (contract, runners, settings, the overlay, a scripted demo agent and the Claude Code runner done;
+   next: the person's investigation skill, once the map shows a real estate)
+5. MCP server (done for an investigation's agent; next: for any agent)
 6. Notifications
 
 ## Open questions
@@ -188,5 +214,6 @@ through a runner (above): MCP lets an agent call Holoplane, not Holoplane start 
 - Which sources can be read: repos, cluster, Kafka, Grafana, Coralogix?
 - One company's system, or a product for other teams?
 - Mean alone treats ordinary variation as drift. Next step: the standard deviation over the same window.
-- The investigation skill runs on another system: a webhook runner fits, if that system can post back to the
-  service. Otherwise a command runner that calls it.
+- The investigation skill is in a Claude Code plugin. Where Claude Code runs on the service's machine, the Claude
+  Code runner fits. On another system, a webhook there can start Claude Code with the request's MCP address and
+  token, if that system can reach the service.

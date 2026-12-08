@@ -1,0 +1,32 @@
+{
+  "investigations": {
+    "start": "on-request",
+    "runner": "claude",
+    "timeoutMinutes": 20
+  },
+  "runners": {
+    "demo": {
+      "kind": "command",
+      "command": ["node", "scripts/demo-investigator.mjs"],
+      "label": "Demo investigator (scripted)"
+    },
+    "claude": {
+      "kind": "claude",
+      "label": "Claude Code",
+      "skill": "your-plugin:investigate",
+      "allowedTools": [
+        "Bash(kubectl get *)",
+        "Bash(kubectl describe *)",
+        "Bash(kubectl logs *)",
+        "mcp__grafana"
+      ],
+      "maxBudgetUsd": 5
+    }
+  },
+  "sources": {
+    "grafana": { "url": "", "tokenEnv": "GRAFANA_TOKEN" },
+    "coralogix": { "url": "", "tokenEnv": "CORALOGIX_API_KEY" },
+    "kafkaUi": { "url": "", "tokenEnv": "" },
+    "kubernetes": { "context": "" }
+  }
+}

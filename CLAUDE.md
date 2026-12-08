@@ -6,6 +6,7 @@ Axonometric monitoring viewer for a Kafka microservice estate. Design: `docs/SPE
 - `npm install` · `npm run dev` (viewer and service) · `npm run build` · `npm start` (service alone, serving dist/) · `npm run check:model`
 - Service env: `HOLOPLANE_CONFIG` (settings file), `HOLOPLANE_DATA` (investigations, lock), `PORT`, `HOST`. Test runs
   must use their own `HOLOPLANE_DATA` and `HOLOPLANE_CONFIG`, never the project's: the user's dev server owns those.
+  Test the Claude Code runner with a stand-in command, never the real `claude`: a real run uses the user's account.
 - `npm run demo:topology` rewrites `public/demo/topology.json` from `src/lib/demo.ts`; check:model fails if it is stale.
 - Type-check with `npx tsc --noEmit -p .`
 - Node >= 26. `src/lib/` uses erasable syntax and `.ts` import extensions so the check script can import it.
@@ -18,8 +19,10 @@ Axonometric monitoring viewer for a Kafka microservice estate. Design: `docs/SPE
   (the investigation contract: request, runner lines, claims), `settings.ts` (what the dialog may change),
   `demo-investigation.ts` (the scripted agent). The viewer loads the topology from `public/demo/topology.json`,
   never from `demo.ts` directly.
-- `service/` — `api.ts` (settings, clock, investigations, events), `runner.ts` (command and webhook runners),
-  `server.ts` (standalone). Mounted into the dev server by `astro.config.mjs`.
+- `service/` — `api.ts` (settings, clock, investigations, events), `runner.ts` (command, webhook and Claude Code
+  runners), `claude.ts` (Claude Code headless: prompt, arguments, reading its stream-json), `tools.ts` (MCP tools for
+  the agent of a running investigation, at `/api/mcp`), `server.ts` (standalone). Mounted into the dev server by
+  `astro.config.mjs`. `holoplane.config.example.json` shows a Claude Code runner.
 - `src/components/scene/` — R3F scene; `layout.ts` holds the rule that x is the same in both modes, and the live
   positions everything reads, so regrouping and folding glide.
 - `src/components/ui/` — HUD. `src/components/reactbits/` — copied components, see its LICENSE.md.

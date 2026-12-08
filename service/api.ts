@@ -8,18 +8,28 @@
 // No sign-in yet: keep the service on localhost. Writes must be JSON, so a page on another site cannot send them
 // without a CORS preflight, which this service never grants.
 import { randomUUID, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { DEMO_NOW, DURATION, demoSnapshot, isoAt, minuteAt } from '../src/lib/demo.ts';
-import { apply, parseLine, type Investigation, type InvestigationRequest, type Review } from '../src/lib/findings.ts';
+import { apply, parseLine, readLine, type Investigation, type InvestigationRequest, type Review, type RunnerLine } from '../src/lib/findings.ts';
 import { assess, clockText, isAbnormal, notifiable, origins } from '../src/lib/health.ts';
 import { edit, parseSettings, type Settings } from '../src/lib/settings.ts';
 import { parseTopology, type Topology } from '../src/lib/topology.ts';
-import { runCommand, runWebhook, type Run } from './runner.ts';
+import { claudeArgs, claudePrompt, mcpConfig, readEvent, stopReason, summaryOf, type ClaudeRunner, type News } from './claude.ts';
+import { runClaude, runCommand, runWebhook, type Run } from './runner.ts';
+import { resolve, serveMcp } from './tools.ts';
 
 const KEEP = 50; // investigations kept on disk
 const TICK_MS = 5000;
+
+const slash = (base: string) => (base.endsWith('/') ? base : `${base}/`);
+/** the address a connection came in on, as a base URL */
+const local = (req: IncomingMessage) => {
+  const address = req.socket.localAddress?.replace(/^::ffff:/, '');
+  const port = req.socket.localPort;
+  return address && port ? `http://${address.includes(':') ? `[${address}]` : address}:${port}/` : null;
+};
 
 class HttpError extends Error {
   status: number;
@@ -83,8 +93,14 @@ export function createService({ root }: { root: string }) {
     }
   } catch { /* nothing kept yet */ }
   const runs = new Map<string, Run>();
+  /** each running investigation's token, for the callback and Holoplane's MCP tools */
   const tokens = new Map<string, string>();
-  const known = new Map<string, Set<string>>();
+  /** the map each running investigation is about */
+  const maps = new Map<string, { topo: Topology; ids: Set<string> }>();
+  /** how a local agent reaches this service: the address the viewer's requests came in on */
+  let origin: string | null = null;
+  const agentDir = join(dataDir, 'agent');
+  const runsDir = join(dataDir, 'runs');
   let saving: ReturnType<typeof setTimeout> | null = null;
   const persist = () => {
     if (!owner) return;
@@ -123,38 +139,100 @@ export function createService({ root }: { root: string }) {
       topology: { path: topologyPath },
     };
     store.set(id, {
-      id, request, runner: name, agent: runner.label ?? name, status: 'running', startedAt: new Date().toISOString(),
-      finishedAt: null, steps: [], claims: [], timeline: [], summary: null, problems: [],
+      id, request, runner: name, agent: runner.label ?? (runner.kind === 'claude' ? 'Claude Code' : name), status: 'running',
+      startedAt: new Date().toISOString(), finishedAt: null, steps: [], claims: [], timeline: [], summary: null, problems: [],
     });
-    known.set(id, new Set(topo.nodes.map((n) => n.id)));
+    const token = randomUUID();
+    tokens.set(id, token);
+    maps.set(id, { topo, ids: new Set(topo.nodes.map((n) => n.id)) });
     changed(id);
     const limit = settings.investigations.timeoutMinutes * 60000;
-    if (runner.kind === 'command') {
-      runs.set(id, runCommand(runner.command, request, root, limit, (text) => feed(id, text), (error) => end(id, error)));
-    } else {
-      const token = randomUUID();
-      tokens.set(id, token);
-      const base = runner.callbackBase.endsWith('/') ? runner.callbackBase : `${runner.callbackBase}/`;
-      const sent = { ...request, topology: { url: new URL('demo/topology.json', base).href }, callback: { url: new URL(`api/investigations/${id}/lines`, base).href, token } };
-      runs.set(id, runWebhook(runner.url, sent, limit, (error) => end(id, error)));
+    // where the agent posts lines and finds Holoplane's tools, when it can reach this service
+    const access = (base: string | null) =>
+      base ? { callback: { url: new URL(`api/investigations/${id}/lines`, slash(base)).href, token }, mcp: { url: new URL('api/mcp', slash(base)).href } } : {};
+    try {
+      if (runner.kind === 'command') {
+        runs.set(id, runCommand(runner.command, { ...request, ...access(origin) }, root, limit, (text) => feed(id, text), (error) => end(id, error)));
+      } else if (runner.kind === 'webhook') {
+        const sent = { ...request, topology: { url: new URL('demo/topology.json', slash(runner.callbackBase)).href }, ...access(runner.callbackBase) };
+        runs.set(id, runWebhook(runner.url, sent, limit, (error) => end(id, error)));
+      } else {
+        runs.set(id, startClaude(id, runner, request, topo, token, limit));
+      }
+    } catch (e) {
+      end(id, (e as Error).message);
     }
     return store.get(id)!;
   }
 
-  function feed(id: string, text: string) {
+  /** Claude Code, with the request as its prompt and Holoplane's tools in its MCP config */
+  function startClaude(id: string, runner: ClaudeRunner, request: InvestigationRequest, topo: Topology, token: string, limit: number): Run {
+    const base = runner.serviceUrl ?? origin;
+    if (!base) throw new Error("Holoplane does not know its own address yet, so Claude Code could not reach its tools. Open the viewer once, or set serviceUrl on the runner.");
+    mkdirSync(runsDir, { recursive: true, mode: 0o700 });
+    const config = join(runsDir, `${id}.mcp.json`);
+    writeFileSync(config, JSON.stringify(mcpConfig(new URL('api/mcp', slash(base)).href, token)), { mode: 0o600 });
+    const cwd = runner.cwd ?? agentDir;
+    mkdirSync(cwd, { recursive: true });
+    const o = { label: runner.label ?? 'Claude Code', skill: runner.skill, resolve: (ref: string) => { const r = resolve(topo, ref); return 'id' in r ? r.id : undefined; } };
+    return runClaude(
+      runner.command, claudeArgs(runner, config), claudePrompt(request, topo, runner.skill), cwd, limit,
+      (line) => { for (const news of readEvent(line, o)) hear(id, news); },
+      (error) => {
+        rmSync(config, { force: true });
+        end(id, error ?? 'Claude Code ended without a result.');
+      },
+    );
+  }
+
+  const update = (id: string, patch: (inv: Investigation) => Partial<Investigation>) => {
     const inv = store.get(id);
     if (!inv) return;
-    const r = parseLine(text);
-    const next = 'line' in r ? apply(inv, r.line, (x) => known.get(id)?.has(x) ?? false) : { ...inv, problems: [...inv.problems, r.problem] };
+    store.set(id, { ...inv, ...patch(inv) });
+    changed(id);
+  };
+
+  /** What Claude Code's stream told: steps, who it is, its session and cost, problems, and how it ended. */
+  function hear(id: string, n: News) {
+    if (n.step) take(id, { line: { type: 'step', ...n.step } }, true);
+    if (n.agent) update(id, () => ({ agent: n.agent }));
+    if (n.session) update(id, (inv) => ({ run: { ...inv.run, session: n.session } }));
+    if (n.problem) update(id, (inv) => ({ problems: [...inv.problems, n.problem!] }));
+    if (n.fatal) {
+      const run = runs.get(id);
+      end(id, n.fatal);
+      run?.stop();
+    }
+    if (n.result) {
+      const r = n.result;
+      update(id, (inv) => ({ run: { ...inv.run, costUsd: r.costUsd, turns: r.turns } }));
+      if (store.get(id)?.status !== 'running') return;
+      if (r.ok) take(id, { line: { type: 'done', summary: summaryOf(r.text) || 'The agent ended without a summary.' } }, true);
+      else end(id, stopReason(r));
+    }
+  }
+
+  /**
+   * Take one line into an investigation. A refused line is kept as a problem when `record` is set (stdout and the
+   * callback, where nobody else hears of it); over MCP the agent is told instead, and can send it again.
+   */
+  function take(id: string, read: { line: RunnerLine } | { problem: string }, record: boolean): string | null {
+    const inv = store.get(id);
+    if (!inv) return `No investigation ${id}.`;
+    const next = 'line' in read ? apply(inv, read.line, (x) => maps.get(id)?.ids.has(x) ?? false) : { ...inv, problems: [...inv.problems, read.problem] };
+    const refused = next.problems.length > inv.problems.length ? next.problems.at(-1)! : null;
+    if (refused && !record) return refused;
     store.set(id, next);
     changed(id);
-    if (next.status === 'done') runs.get(id)?.stop(); // a webhook's wait ends here; a command is already exiting
+    if (inv.status === 'running' && next.status === 'done') runs.get(id)?.done();
+    return refused;
   }
+  const feed = (id: string, text: string) => take(id, parseLine(text), true);
 
   function end(id: string, error: string | null) {
     runs.delete(id);
     tokens.delete(id);
-    known.delete(id);
+    maps.delete(id);
     const inv = store.get(id);
     if (!inv || inv.status !== 'running') return;
     store.set(id, { ...inv, status: 'failed', finishedAt: new Date().toISOString(), problems: [...inv.problems, error ?? 'The runner ended without a done line.'] });
@@ -222,8 +300,34 @@ export function createService({ root }: { root: string }) {
   };
   const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
+  /** the running investigation a bearer token belongs to */
+  const holder = (authorization: string | undefined) => {
+    for (const [id, token] of tokens) if (same(authorization ?? '', `Bearer ${token}`)) return id;
+    return null;
+  };
+
   async function route(req: IncomingMessage, res: ServerResponse, path: string) {
     const method = req.method ?? 'GET';
+    if (path === '/api/mcp') {
+      // Holoplane's MCP tools for the investigation the token belongs to. Stateless: POST only, no session stream.
+      if (method !== 'POST') {
+        res.writeHead(405, { allow: 'POST', 'content-type': 'application/json' });
+        return res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32000, message: 'POST only: this MCP server keeps no sessions.' }, id: null }));
+      }
+      const id = holder(req.headers.authorization);
+      if (!id || !maps.has(id)) throw new HttpError(401, "Wrong or expired token: Holoplane's tools last as long as one investigation.");
+      const b = await body(req);
+      const { topo } = maps.get(id)!;
+      return serveMcp(req, res, b, {
+        investigation: store.get(id)!,
+        topology: topo,
+        facts: (minute) => {
+          const snap = demoSnapshot(topo, minute);
+          return { snap, health: assess(topo, snap) };
+        },
+        report: (line) => take(id, readLine(line), false),
+      });
+    }
     if (method === 'GET' && path === '/api/state') return json(res, 200, state());
     if (method === 'GET' && path === '/api/events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
@@ -257,8 +361,7 @@ export function createService({ root }: { root: string }) {
       const [, id, action] = m;
       const inv = investigation(id);
       if (action === 'lines') {
-        const token = tokens.get(id);
-        if (!token || !same(req.headers.authorization ?? '', `Bearer ${token}`)) throw new HttpError(401, 'Wrong or expired callback token.');
+        if (holder(req.headers.authorization) !== id) throw new HttpError(401, 'Wrong or expired callback token.');
         const text = await read(req);
         const lines = text.trim().startsWith('[') ? (JSON.parse(text) as unknown[]).map((x) => JSON.stringify(x)) : text.split('\n');
         for (const line of lines) if (line.trim()) feed(id, line.trim());
@@ -286,6 +389,7 @@ export function createService({ root }: { root: string }) {
     handle(req: IncomingMessage, res: ServerResponse, next: () => void) {
       const path = new URL(req.url ?? '/', 'http://localhost').pathname;
       if (!path.startsWith('/api/')) return next();
+      if (path !== '/api/mcp') origin = local(req) ?? origin;
       route(req, res, path).catch((e: Error) => {
         if (res.headersSent) return res.end();
         json(res, e instanceof HttpError ? e.status : 500, { error: e.message });

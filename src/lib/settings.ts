@@ -19,6 +19,29 @@ const Runner = z.discriminatedUnion('kind', [
     callbackBase: z.url(),
     label: z.string().optional(),
   }),
+  z.object({
+    /** Claude Code, run headless (`claude -p`) with its installed plugins and skills, reporting through Holoplane's tools */
+    kind: z.literal('claude'),
+    label: z.string().optional(),
+    /** the Claude Code CLI */
+    command: z.string().min(1).default('claude'),
+    /** the investigation skill, as Claude Code names it: plugin-name:skill-name */
+    skill: z.string().min(1).optional(),
+    /** plugins for these runs only, besides the installed ones: folders or .zip files */
+    pluginDirs: z.array(z.string().min(1)).default([]),
+    /** what the agent may use without asking, in Claude Code's permission rule syntax. Anything else that would ask is denied. */
+    allowedTools: z.array(z.string().min(1)).default([]),
+    /** denied even where another rule allows it: an investigation looks, it changes nothing */
+    disallowedTools: z.array(z.string().min(1)).default(['Edit', 'Write', 'NotebookEdit']),
+    /** where Claude Code runs: its project settings, hooks and MCP servers load from here. Default: an empty folder in the data folder */
+    cwd: z.string().min(1).optional(),
+    model: z.string().min(1).optional(),
+    maxBudgetUsd: z.number().positive().optional(),
+    /** how Claude Code reaches this service for Holoplane's tools. Default: the address the viewer uses. */
+    serviceUrl: z.url().optional(),
+    /** more arguments for Claude Code, after Holoplane's own */
+    extraArgs: z.array(z.string()).default([]),
+  }),
 ]);
 export type Runner = z.infer<typeof Runner>;
 
@@ -72,4 +95,7 @@ export const START_LABEL: Record<Editable['start'], string> = {
   'on-request': 'On request',
   'on-critical': 'On a critical notification',
 };
-export const describeRunner = (r: Runner) => (r.kind === 'command' ? r.command.join(' ') : `POST ${r.url}`);
+export const describeRunner = (r: Runner) =>
+  r.kind === 'command' ? r.command.join(' ')
+  : r.kind === 'webhook' ? `POST ${r.url}`
+  : `${r.command} -p${r.skill ? `, skill ${r.skill}` : ''}${r.pluginDirs.length ? `, plugins ${r.pluginDirs.join(' ')}` : ''}`;

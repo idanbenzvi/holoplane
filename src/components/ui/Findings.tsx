@@ -101,7 +101,12 @@ export function InvestigationPanel({ topo, investigations, shown, onShow, onSele
             <button className="btn btn-small" onClick={onStop}>Stop</button>
           </div>
         )}
-        {inv.status === 'done' && <p className="inv-status">Done in {took}s, about {clockText(minuteAt(inv.request.at))}</p>}
+        {inv.status === 'done' && (
+          <p className="inv-status">
+            Done in {took}s, about {clockText(minuteAt(inv.request.at))}
+            {inv.run?.costUsd !== undefined && <small>About ${inv.run.costUsd.toFixed(2)}{inv.run.turns ? ` over ${inv.run.turns} turns` : ''}, as Claude Code estimates it</small>}
+          </p>
+        )}
         {inv.status === 'failed' && <p className="inv-status inv-failed">Ended early: {inv.problems.at(-1)}</p>}
         {inv.summary && <p className="inv-summary">{inv.summary}</p>}
 
@@ -145,6 +150,11 @@ export function InvestigationPanel({ topo, investigations, shown, onShow, onSele
             <h2>Problems <em className="num">{inv.problems.length}</em></h2>
             {inv.problems.map((p, i) => <p key={i} className="inv-problem">{p}</p>)}
           </>
+        )}
+        {inv.run?.session && (
+          <p className="quiet key">
+            Ask the agent more in a terminal: <code className="resume">claude --resume {inv.run.session}</code>
+          </p>
         )}
         <p className="quiet key">Claims by {inv.agent}, not facts: the map keeps its colours. Accept or reject each claim; a rejected claim leaves the map.</p>
       </div>

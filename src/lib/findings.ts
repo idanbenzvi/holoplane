@@ -5,9 +5,10 @@
 // it. They are drawn in their own colour and never change a node's state. A person accepts or rejects each one.
 //
 // The runner protocol. Holoplane hands an `InvestigationRequest` to a runner: a command it spawns (the request as
-// JSON on stdin) or a webhook it posts to (the request carries a callback). The agent answers with `RunnerLine`s,
-// one JSON object per line, on stdout or posted to the callback: what it is checking, its claims, the timeline it
-// pieced together, and a summary when done. All times are ISO 8601.
+// JSON on stdin), a webhook it posts to, or Claude Code (the request as a prompt). The agent answers with
+// `RunnerLine`s: what it is checking, its claims, the timeline it pieced together, and a summary when done. It sends
+// them as JSON lines on stdout, posts them to the callback, or calls the matching tools of Holoplane's MCP server,
+// which answers each call with whether the line was taken. All times are ISO 8601.
 import { z } from 'zod';
 
 const When = z.iso.datetime();
@@ -33,8 +34,10 @@ export const InvestigationRequest = z.object({
   /** alerting nodes with nothing alerting upstream: a topology fact, not a conclusion */
   chainTops: z.array(NodeId),
   topology: z.object({ path: z.string().optional(), url: z.string().optional() }),
-  /** webhook runners only: where to post lines, with `Authorization: Bearer <token>` */
+  /** where to post lines, with `Authorization: Bearer <token>`. The token lasts as long as the investigation. */
   callback: z.object({ url: z.string(), token: z.string() }).optional(),
+  /** Holoplane's MCP server for this investigation (streamable HTTP), with the same bearer token */
+  mcp: z.object({ url: z.string() }).optional(),
 });
 export type InvestigationRequest = z.infer<typeof InvestigationRequest>;
 
@@ -72,8 +75,8 @@ export type TimelineEntry = Omit<z.infer<typeof EventLine>, 'type'>;
 
 export interface Investigation {
   id: string;
-  /** without the callback: its token stays on the server */
-  request: Omit<InvestigationRequest, 'callback'>;
+  /** without the callback and MCP address: the token stays on the server */
+  request: Omit<InvestigationRequest, 'callback' | 'mcp'>;
   /** the runner's name in the settings, and how it describes itself */
   runner: string;
   agent: string;
@@ -87,18 +90,23 @@ export interface Investigation {
   summary: string | null;
   /** lines refused, and runner errors, shown to the person rather than dropped */
   problems: string[];
+  /** what the runner told about itself: Claude Code's session (to continue it by hand), its cost estimate and turns */
+  run?: { session?: string; costUsd?: number; turns?: number };
+}
+
+/** Check one runner line, already parsed from JSON. */
+export function readLine(json: unknown): { line: RunnerLine } | { problem: string } {
+  const r = RunnerLine.safeParse(json);
+  return r.success ? { line: r.data } : { problem: `refused a line: ${z.prettifyError(r.error).split('\n').slice(0, 2).join(' ')}` };
 }
 
 /** Parse one line of runner output. */
 export function parseLine(text: string): { line: RunnerLine } | { problem: string } {
-  let json: unknown;
   try {
-    json = JSON.parse(text);
+    return readLine(JSON.parse(text));
   } catch {
     return { problem: `not JSON: ${text.slice(0, 120)}` };
   }
-  const r = RunnerLine.safeParse(json);
-  return r.success ? { line: r.data } : { problem: `refused a line: ${z.prettifyError(r.error).split('\n').slice(0, 2).join(' ')}` };
 }
 
 /** Fold one line into an investigation. `known` says whether a node is on the map. */
