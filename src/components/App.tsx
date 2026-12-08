@@ -4,7 +4,7 @@ import { DURATION, demoEvents, demoSnapshot, minuteAt } from '../lib/demo.ts';
 import { claimedNodes, standing, type TimelineEntry } from '../lib/findings.ts';
 import { assess, clockText, isAbnormal, notifiable, origins, type Level } from '../lib/health.ts';
 import { nameOf, nodeById, parseTopology, type Topology } from '../lib/topology.ts';
-import { groupNames, groupOf, project, type GroupBy, type View } from '../lib/view.ts';
+import { foldable, placeOf, project, type GroupBy, type View } from '../lib/view.ts';
 import Radar from './reactbits/Radar.tsx';
 import type { Shot } from './scene/Rig.tsx';
 import { Scene } from './scene/Scene.tsx';
@@ -68,7 +68,7 @@ const TEAM_PARAM: Record<GroupBy, string> = { domain: 'domain', owner: 'team' };
 function readHash(topo: Topology) {
   const p = new URLSearchParams(location.hash.slice(1));
   const by: GroupBy = p.get('by') === TEAM_PARAM.owner ? 'owner' : 'domain';
-  const names = new Set(groupNames(topo, by));
+  const names = new Set(foldable(topo, by));
   return {
     mode: (p.get('mode') === 'incident' ? 'incident' : 'structure') as Mode,
     /** a moment in the address is a replay; without one the view is live */
@@ -149,7 +149,7 @@ function Console({ topo }: { topo: Topology }) {
       setSelected(id);
       if (!id) return;
       setView((v) => {
-        const g = groupOf(nodeById(topo, id), v.by);
+        const g = placeOf(nodeById(topo, id), v.by);
         return v.folded[v.by].includes(g) ? { ...v, folded: { ...v.folded, [v.by]: v.folded[v.by].filter((x) => x !== g) } } : v;
       });
     },
@@ -158,10 +158,10 @@ function Console({ topo }: { topo: Topology }) {
   const fold = (g: string) => {
     const folding = !folded.has(g);
     setView((v) => ({ ...v, folded: { ...v.folded, [v.by]: folding ? [...v.folded[v.by], g] : v.folded[v.by].filter((x) => x !== g) } }));
-    if (folding && selected && groupOf(nodeById(topo, selected), view.by) === g) setSelected(null);
+    if (folding && selected && placeOf(nodeById(topo, selected), view.by) === g) setSelected(null);
   };
   const foldAll = (all: boolean) => {
-    setView((v) => ({ ...v, folded: { ...v.folded, [v.by]: all ? groupNames(topo, v.by) : [] } }));
+    setView((v) => ({ ...v, folded: { ...v.folded, [v.by]: all ? foldable(topo, v.by) : [] } }));
     if (all) setSelected(null);
   };
   const regroup = (by: GroupBy) => setView((v) => ({ ...v, by }));
@@ -284,7 +284,7 @@ function Console({ topo }: { topo: Topology }) {
         roots={roots}
         view={view}
         folded={folded.size}
-        groups={groupNames(topo, view.by).length}
+        groups={foldable(topo, view.by).length}
         hidden={hidden}
         selected={selected}
         onSelect={select}

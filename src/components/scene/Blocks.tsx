@@ -17,6 +17,8 @@ interface Props {
   id: string;
   group: string;
   kind: NodeKind;
+  /** an engine's name, on the data floor */
+  label: string | null;
   count: number;
   level: Level;
   deviation: number;
@@ -31,7 +33,7 @@ interface Props {
   onOpen: (group: string) => void;
 }
 
-export const Block = memo(function Block({ id, group, kind, count, level, deviation, symptom, origins, abnormal, dark, dim, openable, onOpen }: Props) {
+export const Block = memo(function Block({ id, group, kind, label, count, level, deviation, symptom, origins, abnormal, dark, dim, openable, onOpen }: Props) {
   const ref = useRef<Group>(null);
   const body = useRef<Mesh>(null);
   const cap = useRef<Group>(null);
@@ -88,6 +90,7 @@ export const Block = memo(function Block({ id, group, kind, count, level, deviat
             <div className={`tag tag-block tag-${level}`}>
               {origins && <span className="tag-origin"><b style={{ color }}>{symptom ? ICON[symptom] : ''}</b> {origins}</span>}
               <span>
+                {label && <b className="tag-engine">{label} · </b>}
                 {count}
                 {abnormal > 0 && <em style={{ color }}> · {abnormal} abnormal</em>}
                 {dark > 0 && <em className="muted"> · {dark} no data</em>}

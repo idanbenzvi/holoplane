@@ -2861,6 +2861,35 @@
         "code",
         "runtime"
       ]
+    },
+    {
+      "from": "k8s:prod-eu/analytics/report-svc",
+      "to": "pg:prod-eu/orders-db",
+      "kind": "query",
+      "protocol": "sql",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/support/ticket-svc",
+      "to": "pg:prod-eu/users-db",
+      "kind": "query",
+      "protocol": "sql",
+      "evidence": [
+        "code"
+      ]
+    },
+    {
+      "from": "k8s:prod-eu/catalog/pricing-svc",
+      "to": "redis:prod-eu/rates-cache",
+      "kind": "query",
+      "protocol": "redis",
+      "evidence": [
+        "code",
+        "runtime"
+      ]
     }
   ]
 }

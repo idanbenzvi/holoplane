@@ -15,9 +15,9 @@ Axonometric monitoring viewer for a Kafka microservice estate. Design: `docs/SPE
 - `src/lib/` — `topology.ts` (the file's zod schema, layers, propagation rules), `health.ts` (the snapshot the
   service pushes; level from Grafana alerts and k8s facts, height from distance to the Grafana mean, origins),
   `demo.ts` (invented estate, and `demoSnapshot`, which simulates Grafana and k8s for the scripted incident),
-  `view.ts` (grouping by domain or team, folding into blocks, incident only; never hides trouble), `findings.ts`
-  (the investigation contract: request, runner lines, claims), `settings.ts` (what the dialog may change),
-  `demo-investigation.ts` (the scripted agent). The viewer loads the topology from `public/demo/topology.json`,
+  `view.ts` (grouping by domain or team, the data floor all stores share, folding into blocks, incident only;
+  never hides trouble), `findings.ts` (the investigation contract: request, runner lines, claims), `settings.ts`
+  (what the dialog may change), `demo-investigation.ts` (the scripted agent). The viewer loads the topology from `public/demo/topology.json`,
   never from `demo.ts` directly.
 - `service/` — `api.ts` (settings, clock, investigations, events), `runner.ts` (command, webhook and Claude Code
   runners), `claude.ts` (Claude Code headless: prompt, arguments, reading its stream-json), `tools.ts` (MCP tools for

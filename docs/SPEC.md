@@ -175,13 +175,19 @@ opens the same view.
 - **Group by** domain or team. Domain is the default map. Team comes from the `owner` field, which discovery fills
   from the workloads' team label in k8s; nodes without one (topics, stores, external services) can fall back to
   CODEOWNERS or form a "no owner" group. Switching regroups with an animated reflow.
+- **The data floor.** Stores are in no group's column: they share one floor under every column (one band, in
+  incident mode), each placed under the mean of what uses it, so a database read by two domains sits between them
+  and links stay short. A database is shared infrastructure, often run apart from the services and by another team,
+  but Holoplane reads its health like any node's; it is not `external`, which means seen only from the calling side.
+  The floor's title is its layer's, on the left; column titles head the columns from behind the top floor. Folded,
+  the data floor is one block per engine (from the id's scheme: Postgres, Redis, S3, Elasticsearch).
 - **Fold** a group by clicking its title: it becomes one block per layer and narrows, so a map of hundreds stays
   legible. A block shows its member count and its worst member: worst state (no data outranks ok, so a block never
   claims health it cannot see) and greatest distance from normal. It names any origin inside it. Links between
   blocks are bundled. Selecting something inside a folded group unfolds it.
 - **Incident only** shows each origin, everything it affects, and any node with no data upstream of it. Selecting an
   origin narrows the view to its incident; otherwise every incident shows. Groups the incident does not touch fold
-  into blocks for context, and the top bar counts alerts outside the incident. The camera frames what is shown.
+  into blocks for context, and so does the data floor when no store is in it, and the top bar counts alerts outside the incident. The camera frames what is shown.
 - Not built: a person's position overrides, saved named views.
 
 ## Notifications

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { layout } from '../src/components/scene/layout.ts';
+import { DATA_DRIFT, layout } from '../src/components/scene/layout.ts';
 import { demoSnapshot, demoTopology, FAULTS, isoAt, minuteAt } from '../src/lib/demo.ts';
 import { demoInvestigation } from '../src/lib/demo-investigation.ts';
 import { apply, claimedNodes, InvestigationRequest, RunnerLine } from '../src/lib/findings.ts';
@@ -8,7 +8,7 @@ import { assess, assessNode, isAbnormal, notifiable, origins } from '../src/lib/
 import { edit, parseSettings } from '../src/lib/settings.ts';
 import { parseTopology, reach } from '../src/lib/topology.ts';
 import { claudeArgs, claudePrompt, readEvent, stopReason } from '../service/claude.ts';
-import { groupNames, groupOf, NO_OWNER, project } from '../src/lib/view.ts';
+import { DATA, foldable, groupNames, groupOf, NO_OWNER, onDataFloor, placeOf, project } from '../src/lib/view.ts';
 
 // the file the viewer loads is valid and matches the generator
 const topo = parseTopology(JSON.parse(readFileSync(new URL('../public/demo/topology.json', import.meta.url), 'utf8')));
@@ -96,7 +96,7 @@ assert.equal(project(topo, view({ incidentOnly: true }), h20, roots20, [ledger],
 assert.deepEqual(project(topo, view({ incidentOnly: true }), h20, roots20, roots20).outside, [], 'every incident shows everything abnormal');
 
 for (const by of ['domain', 'owner']) {
-  const all = project(topo, view({ by, folded: { domain: topo.domains, owner: teams } }), h20, roots20, roots20);
+  const all = project(topo, view({ by, folded: { domain: foldable(topo, 'domain'), owner: foldable(topo, 'owner') } }), h20, roots20, roots20);
   assert(roots20.every((id) => named(all, id)), `folding by ${by} hides an origin`);
   for (const id of topo.nodes.map((n) => n.id).filter(bad)) {
     const b = all.blocks.find((x) => x.members.includes(id));
@@ -113,15 +113,38 @@ const crowded = {
   ...topo,
   nodes: [...topo.nodes, ...Array.from({ length: 12 }, (_, i) => ({ id: `t:extra-${i}`, name: `extra-${i}`, kind: 'service', domain: topo.domains[1] }))],
 };
-for (const [t, by, narrow] of [[topo, 'domain', []], [crowded, 'domain', []], [topo, 'owner', []], [topo, 'owner', teams.slice(0, 4)], [topo, 'domain', ['Billing']]]) {
+for (const [t, by, narrow] of [[topo, 'domain', []], [crowded, 'domain', []], [topo, 'owner', []], [topo, 'owner', teams.slice(0, 4)], [topo, 'domain', ['Billing']], [topo, 'domain', [DATA]], [topo, 'owner', [...teams.slice(0, 4), DATA]]]) {
   const lay = layout(t, by, new Set(narrow));
-  const folded = (id) => id.startsWith('@') ? narrow.includes(id.slice(1).split('/')[0]) : narrow.includes(groupOf(t.nodes.find((n) => n.id === id), by));
+  const folded = (id) => id.startsWith('@') ? narrow.includes(id.slice(1).split('/')[0]) : narrow.includes(placeOf(t.nodes.find((n) => n.id === id), by));
   // drawn: nodes of open groups, blocks of folded ones
   const drawn = [...lay.slots].filter(([id]) => (id.startsWith('@') ? folded(id) : !folded(id)));
   for (const mode of ['floorZ', 'bandZ']) {
     const spots = new Set(drawn.map(([, s]) => `${mode === 'floorZ' ? s.l : ''}:${s.x.toFixed(2)}:${s[mode].toFixed(2)}`));
     assert.equal(spots.size, drawn.length, `overlapping nodes (${by}, ${narrow.length} folded, ${mode})`);
   }
+}
+// the data floor: every store sits under what uses it, in no column; folded, one block per engine, naming its origins
+{
+  const lay = layout(topo, 'domain');
+  const stores = topo.nodes.filter(onDataFloor);
+  assert(!lay.groups.some((g) => g.name === DATA) && lay.data.count === stores.length, 'stores are on the data floor, not in a column');
+  for (const s of stores) {
+    const users = topo.links.flatMap((l) => (l.to === s.id ? [l.from] : l.from === s.id ? [l.to] : [])).map((id) => lay.slots.get(id).x);
+    const { x, l } = lay.slots.get(s.id);
+    assert.equal(l, 0);
+    assert(x >= Math.min(...users) - DATA_DRIFT && x <= Math.max(...users) + DATA_DRIFT, `${s.name} sits far from what uses it`);
+  }
+  const between = (store, a, b) => {
+    const [x, xa, xb] = [store, a, b].map((n) => lay.slots.get(byName(n)).x);
+    return x > Math.min(xa, xb) + 1 && x < Math.max(xa, xb) - 1;
+  };
+  assert(between('orders-db', 'order-svc', 'report-svc'), 'orders-db, read by Fulfilment and Analytics, sits between them');
+  const data = project(topo, view({ folded: { domain: [DATA], owner: [] } }), h20, roots20, roots20);
+  assert.deepEqual(data.blocks.map((b) => b.label).sort(), ['Elasticsearch', 'Postgres', 'Redis', 'S3'], 'the data floor folds by engine');
+  assert(data.blocks.find((b) => b.label === 'Postgres').origins.includes(ledger), 'the folded data floor names ledger-db');
+  assert(topo.nodes.filter((n) => !onDataFloor(n)).every((n) => data.drawnAs.get(n.id) === n.id), 'folding the data floor leaves the columns open');
+  assert(project(topo, view({ incidentOnly: true }), h20, roots20, [byName('etl-worker')]).autoFolded.has(DATA), 'an incident that touches no store folds the data floor');
+  assert(!project(topo, view({ incidentOnly: true }), h20, roots20, [ledger]).autoFolded.has(DATA), "ledger-db's incident keeps it open");
 }
 // investigations: findings are claims with evidence, kept apart from facts, and they agree with the map
 const ask = (m) => InvestigationRequest.parse({

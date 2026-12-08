@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef, type ReactNode } from 'react';
 import { Color, PlaneGeometry, ShaderMaterial, Vector2, type Group } from 'three';
 import { LAYERS } from '../../lib/topology.ts';
+import { DATA } from '../../lib/view.ts';
 import { LIFT, bandNow, frameNow, groupNow, lerp, morph, type Layout } from './layout.ts';
 import { NO_HIT } from './Nodes.tsx';
 
@@ -75,18 +76,19 @@ function deck() {
   });
 }
 
-function Plate({ group, y, floor, show }: { group: string; y: number; floor: boolean; show: (spread: number) => number }) {
+type Zone = { x: number; width: number; z: number; depth: number };
+
+function Plate({ y, zone, show }: { y: number; zone: () => Zone | null; show: (spread: number) => number }) {
   const ref = useRef<Group>(null);
   const material = useMemo(deck, []);
   const shown = useRef(0);
   useFrame((_, dt) => {
-    const g = groupNow(group), f = frameNow();
-    if (!ref.current || !g || !f) return;
+    const at = zone();
+    if (!ref.current || !at) return;
     shown.current = Math.min(1, shown.current + dt * 2.5);
-    const depth = floor ? f.floorDepth : f.groundDepth;
-    ref.current.position.set(g.x, y, 0);
-    ref.current.scale.set(g.width, 1, depth);
-    material.uniforms.uSize.value.set(g.width, depth);
+    ref.current.position.set(at.x, y, at.z);
+    ref.current.scale.set(at.width, 1, at.depth);
+    material.uniforms.uSize.value.set(at.width, at.depth);
     material.uniforms.uOpacity.value = show(morph.spread) * shown.current;
     ref.current.visible = material.uniforms.uOpacity.value > 0.002;
   });
@@ -113,6 +115,20 @@ function Title({ children, at }: { children: ReactNode; at: (spread: number) => 
 const floors = (spread: number) => Math.max(0, 1 - spread * 2);
 const ground = (spread: number) => Math.max(0, spread * 2 - 1);
 
+// Where each plate lies, read every frame from the live positions so plates glide with what stands on them.
+/** A floor of a column or of the data floor, in structure mode. */
+const floorOf = (name: string) => (): Zone | null => {
+  const g = groupNow(name), f = frameNow();
+  return g && f ? { x: g.x, width: g.width, z: 0, depth: f.floorDepth } : null;
+};
+/** In incident mode a column covers the bands in front of the data band; the data floor covers its own band. */
+const groundOf = (name: string, data: boolean) => (): Zone | null => {
+  const g = groupNow(name), back = bandNow(data ? 0 : 1), front = bandNow(data ? 0 : LAYERS.length - 1);
+  if (!g || !back || !front) return null;
+  const from = back.z - back.depth / 2 + (data ? 0 : 0.12), to = front.z + front.depth / 2 - (data ? 0.12 : -0.1);
+  return { x: g.x, width: g.width, z: (from + to) / 2, depth: to - from };
+};
+
 interface Props {
   lay: Layout;
   hidden: Set<number>;
@@ -124,6 +140,9 @@ interface Props {
 }
 
 export function Plates({ lay, hidden, folded, autoFolded, onFold }: Props) {
+  const data = lay.data;
+  const dataAuto = autoFolded.has(DATA);
+  const dataOpen = !folded.has(DATA) && !dataAuto;
   return (
     <>
       {lay.groups.map((g) => {
@@ -131,14 +150,16 @@ export function Plates({ lay, hidden, folded, autoFolded, onFold }: Props) {
         const open = !folded.has(g.name) && !auto;
         return (
           <group key={g.name}>
-            {LAYERS.map((layer, l) => (
-              <Plate key={layer.kind} group={g.name} y={l * LIFT - 0.02} floor show={(s) => floors(s) * (hidden.has(l) ? 0.2 : 1)} />
+            {/* the stores floor is the data floor, shared by every column */}
+            {LAYERS.map((layer, l) => l > 0 && (
+              <Plate key={layer.kind} y={l * LIFT - 0.02} zone={floorOf(g.name)} show={(s) => floors(s) * (hidden.has(l) ? 0.2 : 1)} />
             ))}
-            <Plate group={g.name} y={-0.03} floor={false} show={ground} />
+            <Plate y={-0.03} zone={groundOf(g.name, false)} show={ground} />
+            {/* a column's title heads it from behind its top floor; the floor below is the data floor, shared by all */}
             <Title
               at={(s) => {
                 const p = groupNow(g.name), f = frameNow();
-                return p && f ? [p.x, 0, lerp(f.floorDepth / 2 + 1.1, f.groundDepth / 2 + 0.9, s)] : null;
+                return p && f ? [p.x, lerp((LAYERS.length - 1) * LIFT, 0, s), lerp(-f.floorDepth / 2 - 0.9, f.groundDepth / 2 + 0.9, s)] : null;
               }}
             >
               {auto ? (
@@ -152,6 +173,12 @@ export function Plates({ lay, hidden, folded, autoFolded, onFold }: Props) {
           </group>
         );
       })}
+      {data && (
+        <>
+          <Plate y={-0.02} zone={floorOf(DATA)} show={(s) => floors(s) * (hidden.has(0) ? 0.2 : 1)} />
+          <Plate y={-0.03} zone={groundOf(DATA, true)} show={ground} />
+        </>
+      )}
       {LAYERS.map((layer, l) => (
         <Title
           key={layer.kind}
@@ -160,7 +187,18 @@ export function Plates({ lay, hidden, folded, autoFolded, onFold }: Props) {
             return f && b ? [-f.width / 2 - 0.9, lerp(l * LIFT, 0, s), lerp(0, b.z, s)] : null;
           }}
         >
-          <span className="title-layer">{layer.name}</span>
+          {/* the data floor's title is its layer's: it folds into one block per engine */}
+          {l === 0 && data ? (
+            dataAuto ? (
+              <span className="title-group title-auto" title="Not touched by this incident">{layer.name}<i>{data.count}</i></span>
+            ) : (
+              <button className="title-group" aria-expanded={dataOpen} title={dataOpen ? 'Fold the data floor into one block per engine' : 'Unfold the data floor'} onClick={() => onFold(DATA)}>
+                <b aria-hidden="true">{dataOpen ? '−' : '+'}</b>{layer.name}<i>{data.count}</i>
+              </button>
+            )
+          ) : (
+            <span className="title-layer">{layer.name}</span>
+          )}
         </Title>
       ))}
     </>

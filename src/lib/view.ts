@@ -18,16 +18,37 @@ export interface View {
 export const NO_OWNER = 'no owner';
 export const groupOf = (n: TopoNode, by: GroupBy) => (by === 'domain' ? n.domain : (n.owner ?? NO_OWNER));
 
-/** Map order: domains as the file lists them; teams in the order their nodes first appear by domain, unowned last. */
+// Stores are not in any group's column. They sit on one data floor under every group, each under what uses it: a
+// database is shared infrastructure, often used by more than one domain or team, and run apart from the services. The
+// floor keeps its health like any node, and folds on its own, into one block per engine. Its name in a view's folded
+// list is DATA, which no domain or team can be called.
+export const DATA = '#data';
+export const onDataFloor = (n: TopoNode) => n.kind === 'store';
+/** Where a node is drawn: in its group's column, or on the data floor. */
+export const placeOf = (n: TopoNode, by: GroupBy) => (onDataFloor(n) ? DATA : groupOf(n, by));
+/** A store's engine, from its id's scheme: `pg:prod-eu/ledger-db` runs on pg. */
+export const engineOf = (n: TopoNode) => n.id.slice(0, n.id.indexOf(':'));
+const ENGINES: Record<string, string> = { pg: 'Postgres', mysql: 'MySQL', mongo: 'MongoDB', redis: 'Redis', s3: 'S3', es: 'Elasticsearch' };
+export const engineName = (engine: string) => ENGINES[engine] ?? engine;
+
+/**
+ * The groups that get a column, in map order: domains as the file lists them; teams in the order their nodes first
+ * appear by domain, unowned last. A group with nothing but stores has no column: its stores are on the data floor.
+ */
 export function groupNames(t: Topology, by: GroupBy): string[] {
-  if (by === 'domain') return t.domains;
-  const byDomain = [...t.nodes].sort((a, b) => t.domains.indexOf(a.domain) - t.domains.indexOf(b.domain));
+  const placed = t.nodes.filter((n) => !onDataFloor(n));
+  if (by === 'domain') return t.domains.filter((d) => placed.some((n) => n.domain === d));
+  const byDomain = [...placed].sort((a, b) => t.domains.indexOf(a.domain) - t.domains.indexOf(b.domain));
   const names = [...new Set(byDomain.map((n) => groupOf(n, by)))];
   return [...names.filter((g) => g !== NO_OWNER), ...names.filter((g) => g === NO_OWNER)];
 }
+/** Everything that folds: each group's column, then the data floor. */
+export const foldable = (t: Topology, by: GroupBy) => [...groupNames(t, by), ...(t.nodes.some(onDataFloor) ? [DATA] : [])];
 
 /** Block ids are not valid node ids (no `scheme:`), so they can never collide with one. */
 export const blockId = (group: string, layer: number) => `@${group}/${LAYERS[layer].kind}`;
+/** The data floor folds into one block per engine. */
+export const engineBlockId = (engine: string) => `@${DATA}/${engine}`;
 
 /**
  * What an incident touches: each origin, everything it affects (reached through abnormal nodes only, so the path
@@ -49,8 +70,11 @@ const RANK: Record<Level, number> = { ok: 0, unknown: 1, warn: 2, crit: 3 };
 
 export interface Block {
   id: string;
+  /** the group it folds, or DATA */
   group: string;
   layer: number;
+  /** the engine's name, for a block on the data floor */
+  label: string | null;
   members: string[];
   /** the worst member's state; no data outranks ok, so a block never claims health it cannot see */
   level: Level;
@@ -92,19 +116,19 @@ export interface Projection {
 export function project(t: Topology, view: View, health: HealthMap, origins: string[], chosen: string[], keep: string[] = []): Projection {
   const focus = view.incidentOnly ? incidentNodes(t, health, chosen) : null;
   if (focus) for (const id of keep) focus.add(id);
-  const touched = new Set(focus ? t.nodes.filter((n) => focus.has(n.id)).map((n) => groupOf(n, view.by)) : []);
+  const touched = new Set(focus ? t.nodes.filter((n) => focus.has(n.id)).map((n) => placeOf(n, view.by)) : []);
   const explicit = new Set(view.folded[view.by]);
-  const autoFolded = new Set(focus ? groupNames(t, view.by).filter((g) => !touched.has(g) && !explicit.has(g)) : []);
+  const autoFolded = new Set(focus ? foldable(t, view.by).filter((g) => !touched.has(g) && !explicit.has(g)) : []);
   const folded = (g: string) => explicit.has(g) || autoFolded.has(g);
   const layer = (n: TopoNode) => LAYERS.findIndex((l) => l.kind === n.kind);
 
   const drawnAs = new Map<string, string | null>();
-  const members = new Map<string, { group: string; layer: number; ids: string[] }>();
+  const members = new Map<string, { group: string; layer: number; label: string | null; ids: string[] }>();
   for (const n of t.nodes) {
-    const g = groupOf(n, view.by);
+    const g = placeOf(n, view.by);
     if (folded(g)) {
-      const id = blockId(g, layer(n));
-      if (!members.has(id)) members.set(id, { group: g, layer: layer(n), ids: [] });
+      const id = g === DATA ? engineBlockId(engineOf(n)) : blockId(g, layer(n));
+      if (!members.has(id)) members.set(id, { group: g, layer: layer(n), label: g === DATA ? engineName(engineOf(n)) : null, ids: [] });
       members.get(id)!.ids.push(n.id);
       drawnAs.set(n.id, id);
     } else drawnAs.set(n.id, focus && !focus.has(n.id) ? null : n.id);
@@ -118,6 +142,7 @@ export function project(t: Topology, view: View, health: HealthMap, origins: str
       id,
       group: m.group,
       layer: m.layer,
+      label: m.label,
       members: m.ids,
       level: worst.level,
       deviation: Math.max(...hs.map((h) => h.deviation)),

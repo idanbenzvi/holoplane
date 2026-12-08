@@ -178,6 +178,7 @@ export function Scene({ topo, incident, health, by, folded, view, roots, changes
             id={b.id}
             group={b.group}
             kind={LAYERS[b.layer].kind}
+            label={b.label}
             count={b.members.length}
             level={b.level}
             deviation={Math.round(b.deviation * 50) / 50}

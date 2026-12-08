@@ -29,7 +29,8 @@ const NAMES = [
   ],
 ];
 
-// "a>b": a calls or queries b. "a~b": a publishes to topic b, or consumes into b when a is the topic.
+// "a>b": a calls or queries b. "a~b": a publishes to topic b, or consumes into b when a is the topic. The last line
+// reads databases across domains, as real estates do: reporting off the orders database, support looking users up.
 const LINKS = `
 auth-gw>auth-svc login-edge>auth-svc login-edge>profile-svc sso-edge>auth-svc account-edge>profile-svc account-edge>consent-svc scim-api>profile-svc
 auth-svc>users-db auth-svc>session-cache auth-svc>keys-vault profile-svc>users-db consent-svc>consent-db session-reaper>session-cache mailer>audit-store
@@ -63,6 +64,8 @@ collect-gw>ingest-svc dash-edge>report-svc export-api>report-svc bi-gateway>repo
 report-svc>warehouse report-svc>metrics-db report-svc>reports-cache etl-worker>lake etl-worker>warehouse scoring-svc>feature-store anomaly-svc>metrics-db
 ingest-svc~clickstream clickstream~etl-worker report-svc~export.requests export.requests~etl-worker etl-worker~etl.jobs etl.jobs~scoring-svc
 scoring-svc~model.scores model.scores~product-svc ingest-svc~alerts.raw alerts.raw~anomaly-svc
+
+report-svc>orders-db ticket-svc>users-db pricing-svc>rates-cache
 `;
 
 const CLUSTER = 'prod-eu';
