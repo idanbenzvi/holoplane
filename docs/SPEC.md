@@ -180,9 +180,25 @@ change a node's colour, height or label. Contract: `src/lib/findings.ts`.
   else that would ask is denied, and each denied tool is listed as a problem with where to allow it. Edits are
   denied outright (`disallowedTools`). Never bypassed. It runs in an empty folder in the data folder unless `cwd`
   says otherwise, because a folder's project settings, hooks and MCP servers load in `-p` mode without a trust
-  prompt. Runner fields: `command`, `skill`, `pluginDirs`, `allowedTools`, `disallowedTools`, `cwd`, `model`,
-  `maxBudgetUsd`, `serviceUrl` (how Claude Code reaches the service; by default the address the viewer uses),
-  `extraArgs`. Example: `holoplane.config.example.json`.
+  prompt. Runner fields: `command`, `engine`, `skill`, `pluginDirs`, `allowedTools`, `disallowedTools`, `cwd`,
+  `model`, `maxBudgetUsd`, `serviceUrl` (how Claude Code reaches the service; by default the address the viewer
+  uses), `extraArgs`. Example: `holoplane.config.example.json`.
+- **Engines** (`engine`): `cli` (the default) is all of the above. `sdk` (`service/sdk.ts`) drives the same Claude Code
+  through the Agent SDK (`@anthropic-ai/claude-agent-sdk`, 5 MB). Differences:
+  - It runs the `claude` the runner's `command` names. The SDK's bundled copy (about 430 MB) is never installed:
+    `package.json` overrides its eight platform packages with an empty one (`vendor/no-claude-binary`).
+  - The SDK and Claude Code speak a protocol of their own, so they are a pair: SDK 0.3.N goes with Claude Code
+    2.1.N. `package.json` pins the SDK; a run whose Claude Code differs lists it as a problem. Upgrade them together.
+  - Holoplane's tools are served in-process: no token, no MCP file, no `serviceUrl`. They are allowed by where they
+    come from (Claude Code marks them `source: sdk`), never by their name, which a plugin's server could copy.
+  - **Permission requests**: anything the runner does not allow is asked of a person instead of denied (default
+    mode, `canUseTool`). The request shows Claude Code's own sentence, the exact command or input (cut at 600
+    characters) and why it asked; the run waits. Allow covers that one use; deny tells the agent to go on without it.
+    A request still open when the run ends, is stopped, or the service restarts is marked not answered.
+    `disallowedTools` still wins. The orb reads "Needs you" while a request waits. Answers: `POST
+    /api/investigations/:id/asks/:ask` with `{"answer": "allow" | "deny"}`.
+  - `extraArgs` is CLI-only. Tested against `scripts/fake-claude.mjs`, a stand-in that speaks the SDK's protocol
+    (in `npm run check:model`), never the real `claude`.
 - **On the map**: while it runs, a sweeping ring shows the node being checked. Each claim gets a ring (double for
   the cause, dashed for effects); cause, contributing and ruled-out also get a label over the node's own. A folded
   block shows its strongest claim. Claimed nodes stay in the incident-only view; ruled-out ones do not join it.

@@ -12,19 +12,22 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, wr
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { DEMO_NOW, DURATION, demoPages, demoSnapshot, isoAt, minuteAt } from '../src/lib/demo.ts';
-import { apply, parseLine, readLine, type Investigation, type InvestigationRequest, type Review, type RunnerLine } from '../src/lib/findings.ts';
+import type { CanUseTool, PermissionResult } from '@anthropic-ai/claude-agent-sdk';
+import { apply, parseLine, readLine, type Ask, type Investigation, type InvestigationRequest, type Review, type RunnerLine } from '../src/lib/findings.ts';
 import { assess, clockText, isAbnormal, notifiable, origins } from '../src/lib/health.ts';
 import { attribute, byPressing, type Placed } from '../src/lib/pagerduty.ts';
 import { edit, parseSettings, type Settings } from '../src/lib/settings.ts';
 import { parseTopology, type Topology } from '../src/lib/topology.ts';
-import { claudeArgs, claudePrompt, mcpConfig, readEvent, stopReason, summaryOf, type ClaudeRunner, type News } from './claude.ts';
+import { SERVER, claudeArgs, claudePrompt, mcpConfig, readEvent, readMessage, stopReason, summaryOf, type ClaudeRunner, type News } from './claude.ts';
 import { runClaude, runCommand, runWebhook, type Run } from './runner.ts';
-import { resolve, serveMcp } from './tools.ts';
+import { findExecutable, runSdk, sdkVersion, versionNote } from './sdk.ts';
+import { holoplaneServer, resolve, serveMcp, type Scope } from './tools.ts';
 
 const KEEP = 50; // investigations kept on disk
 const TICK_MS = 5000;
 
 const slash = (base: string) => (base.endsWith('/') ? base : `${base}/`);
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 /** the address a connection came in on, as a base URL */
 const local = (req: IncomingMessage) => {
   const address = req.socket.localAddress?.replace(/^::ffff:/, '');
@@ -90,7 +93,12 @@ export function createService({ root }: { root: string }) {
   const store = new Map<string, Investigation>();
   try {
     for (const inv of JSON.parse(readFileSync(storePath, 'utf8')) as Investigation[]) {
-      store.set(inv.id, inv.status === 'running' ? { ...inv, status: 'failed', problems: [...inv.problems, 'The service restarted while this was running.'] } : inv);
+      store.set(inv.id, inv.status === 'running' ? {
+        ...inv,
+        status: 'failed',
+        problems: [...inv.problems, 'The service restarted while this was running.'],
+        ...(inv.asks ? { asks: inv.asks.map((a) => (a.status === 'waiting' ? { ...a, status: 'withdrawn' as const } : a)) } : {}),
+      } : inv);
     }
   } catch { /* nothing kept yet */ }
   const runs = new Map<string, Run>();
@@ -98,6 +106,8 @@ export function createService({ root }: { root: string }) {
   const tokens = new Map<string, string>();
   /** the map each running investigation is about */
   const maps = new Map<string, { topo: Topology; ids: Set<string> }>();
+  /** permission requests waiting on a person, by `investigation/ask`: settle one with the answer */
+  const waiting = new Map<string, (status: 'allowed' | 'denied' | 'withdrawn') => void>();
   /** how a local agent reaches this service: the address the viewer's requests came in on */
   let origin: string | null = null;
   const agentDir = join(dataDir, 'agent');
@@ -180,8 +190,21 @@ export function createService({ root }: { root: string }) {
     return store.get(id)!;
   }
 
-  /** Claude Code, with the request as its prompt and Holoplane's tools in its MCP config */
+  /** What Holoplane's tools see of one investigation: the map it is about, the facts, the pages, and where reports go. */
+  const scopeFor = (id: string, topo: Topology): Scope => ({
+    investigation: store.get(id)!,
+    topology: topo,
+    facts: (minute) => {
+      const snap = demoSnapshot(topo, minute);
+      return { snap, health: assess(topo, snap) };
+    },
+    pages: (minute) => pagesAt(topo, minute),
+    report: (line) => take(id, readLine(line), false),
+  });
+
+  /** Claude Code, with the request as its prompt and Holoplane's tools: through the CLI or the Agent SDK */
   function startClaude(id: string, runner: ClaudeRunner, request: InvestigationRequest, topo: Topology, token: string, limit: number): Run {
+    if (runner.engine === 'sdk') return startSdk(id, runner, request, topo, limit);
     const base = runner.serviceUrl ?? origin;
     if (!base) throw new Error("Holoplane does not know its own address yet, so Claude Code could not reach its tools. Open the viewer once, or set serviceUrl on the runner.");
     mkdirSync(runsDir, { recursive: true, mode: 0o700 });
@@ -198,6 +221,72 @@ export function createService({ root }: { root: string }) {
         end(id, error ?? 'Claude Code ended without a result.');
       },
     );
+  }
+
+  /**
+   * Claude Code through the Agent SDK. It runs the `claude` the runner names, Holoplane's tools are served in this
+   * process (no token, no MCP file), and anything the runner does not allow is asked of a person in the viewer.
+   */
+  function startSdk(id: string, runner: ClaudeRunner, request: InvestigationRequest, topo: Topology, limit: number): Run {
+    const cwd = runner.cwd ?? agentDir;
+    mkdirSync(cwd, { recursive: true });
+    const executable = findExecutable(runner.command, cwd);
+    if (!executable) throw new Error(`Claude Code was not found: ${runner.command} is not ${runner.command.includes('/') ? 'an executable file' : 'on the PATH'}. Install it, or set the runner's command to its path.`);
+    const sdk = sdkVersion();
+    const o = { label: runner.label ?? 'Claude Code', skill: runner.skill, resolve: (ref: string) => { const r = resolve(topo, ref); return 'id' in r ? r.id : undefined; } };
+    return runSdk({
+      runner,
+      executable,
+      cwd,
+      timeoutMs: limit,
+      prompt: claudePrompt(request, topo, runner.skill),
+      tools: holoplaneServer(scopeFor(id, topo)),
+      onMessage: (m) => {
+        if (m.type === 'system' && m.subtype === 'init') {
+          const note = versionNote(m.claude_code_version, sdk);
+          if (note) hear(id, { problem: note });
+        }
+        for (const news of readMessage(m, o)) hear(id, news);
+      },
+      ask: (tool, input, opts) => ask(id, tool, input, opts),
+      onEnd: (error) => end(id, error ?? 'Claude Code ended without a result.'),
+    });
+  }
+
+  /**
+   * Claude Code wants something its runner does not allow: ask a person, and wait. Holoplane's own tools are allowed
+   * without asking; they are known by where they come from (served in this process), never by their name.
+   */
+  function ask(id: string, tool: string, input: Record<string, unknown>, opts: Parameters<CanUseTool>[2]): Promise<PermissionResult> {
+    if (opts.mcpServer?.source === 'sdk' && opts.mcpServer.name === SERVER && tool.startsWith(`mcp__${SERVER}__`)) {
+      return Promise.resolve({ behavior: 'allow', updatedInput: input });
+    }
+    if (store.get(id)?.status !== 'running') return Promise.resolve({ behavior: 'deny', message: 'The investigation has ended.' });
+    const key = randomUUID().slice(0, 8);
+    const said = typeof input.command === 'string' ? input.command : typeof input.file_path === 'string' ? input.file_path : JSON.stringify(input);
+    const entry: Ask = {
+      id: key,
+      tool,
+      title: clip(opts.title ?? `Claude Code wants to use ${opts.displayName ?? tool}`, 200),
+      detail: clip(said, 600),
+      ...(opts.decisionReason ? { reason: clip(opts.decisionReason, 300) } : {}),
+      at: new Date().toISOString(),
+      status: 'waiting',
+    };
+    update(id, (inv) => ({ asks: [...(inv.asks ?? []), entry] }));
+    return new Promise((answer) => {
+      const settle = (status: 'allowed' | 'denied' | 'withdrawn') => {
+        if (!waiting.delete(`${id}/${key}`)) return;
+        opts.signal.removeEventListener('abort', withdraw);
+        update(id, (inv) => ({ asks: (inv.asks ?? []).map((a) => (a.id === key ? { ...a, status, answeredAt: new Date().toISOString() } : a)) }));
+        answer(status === 'allowed'
+          ? { behavior: 'allow', updatedInput: input }
+          : { behavior: 'deny', message: status === 'denied' ? 'A person denied this in Holoplane. Go on without it, and say in your summary what you could not check.' : 'Nobody answered in time.' });
+      };
+      const withdraw = () => settle('withdrawn');
+      waiting.set(`${id}/${key}`, settle);
+      opts.signal.addEventListener('abort', withdraw, { once: true });
+    });
   }
 
   const update = (id: string, patch: (inv: Investigation) => Partial<Investigation>) => {
@@ -245,6 +334,7 @@ export function createService({ root }: { root: string }) {
   const feed = (id: string, text: string) => take(id, parseLine(text), true);
 
   function end(id: string, error: string | null) {
+    for (const [key, settle] of [...waiting]) if (key.startsWith(`${id}/`)) settle('withdrawn');
     runs.delete(id);
     tokens.delete(id);
     maps.delete(id);
@@ -332,17 +422,7 @@ export function createService({ root }: { root: string }) {
       const id = holder(req.headers.authorization);
       if (!id || !maps.has(id)) throw new HttpError(401, "Wrong or expired token: Holoplane's tools last as long as one investigation.");
       const b = await body(req);
-      const { topo } = maps.get(id)!;
-      return serveMcp(req, res, b, {
-        investigation: store.get(id)!,
-        topology: topo,
-        facts: (minute) => {
-          const snap = demoSnapshot(topo, minute);
-          return { snap, health: assess(topo, snap) };
-        },
-        pages: (minute) => pagesAt(topo, minute),
-        report: (line) => take(id, readLine(line), false),
-      });
+      return serveMcp(req, res, b, scopeFor(id, maps.get(id)!.topo));
     }
     if (method === 'GET' && path === '/api/state') return json(res, 200, state());
     if (method === 'GET' && path === '/api/events') {
@@ -384,6 +464,21 @@ export function createService({ root }: { root: string }) {
         if (!page) throw new HttpError(400, `PagerDuty has no open incident ${String(b.page)} at ${clockText(minute)}.`);
       }
       return json(res, 201, start(minute, 'person', { question, nodes: [...new Set(nodes as string[])], page }));
+    }
+    const asked = path.match(/^\/api\/investigations\/([\w-]+)\/asks\/([\w-]+)$/);
+    if (method === 'POST' && asked) {
+      // a person's answer to the agent's permission request
+      const [, id, key] = asked;
+      const inv = investigation(id);
+      const b = await body(req);
+      if (b.answer !== 'allow' && b.answer !== 'deny') throw new HttpError(400, '`answer` must be allow or deny.');
+      const settle = waiting.get(`${id}/${key}`);
+      if (!settle) {
+        if (!inv.asks?.some((a) => a.id === key)) throw new HttpError(404, `No request ${key}.`);
+        throw new HttpError(409, 'It was already answered, or the run moved on.');
+      }
+      settle(b.answer === 'allow' ? 'allowed' : 'denied');
+      return json(res, 200, store.get(id));
     }
     const m = path.match(/^\/api\/investigations\/([\w-]+)\/(stop|reviews|lines)$/);
     if (method === 'POST' && m) {

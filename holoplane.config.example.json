@@ -12,6 +12,7 @@
     },
     "claude": {
       "kind": "claude",
+      "engine": "sdk",
       "label": "Claude Code",
       "skill": "your-plugin:investigate",
       "allowedTools": [

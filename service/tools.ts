@@ -195,10 +195,16 @@ function register(server: McpServer, s: Scope) {
   }, ({ summary }) => send({ type: 'done', summary }, 'The investigation is done. Thank you; nothing more is needed.'));
 }
 
-/** Answer one MCP request for an investigation. */
-export async function serveMcp(req: IncomingMessage, res: ServerResponse, body: unknown, scope: Scope) {
+/** Holoplane's tools for one investigation, as an MCP server: served over HTTP, or handed to the Agent SDK in-process. */
+export function holoplaneServer(scope: Scope) {
   const server = new McpServer({ name: 'holoplane', version: '1.0.0' }, { instructions: INSTRUCTIONS });
   register(server, scope);
+  return server;
+}
+
+/** Answer one MCP request for an investigation. */
+export async function serveMcp(req: IncomingMessage, res: ServerResponse, body: unknown, scope: Scope) {
+  const server = holoplaneServer(scope);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   res.on('close', () => {
     void transport.close();

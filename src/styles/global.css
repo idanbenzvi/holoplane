@@ -376,6 +376,13 @@ a.pod-cell .src-out { position: absolute; top: 0; right: 0; }
 .inv-steps li::marker { font: 11px var(--font-mono); color: var(--stencil-3); }
 .inv-steps button { border: 0; background: none; padding: 0; text-align: left; color: inherit; }
 .inv-steps button:hover { color: var(--stencil); text-decoration: underline; }
+/* the agent waits on a person: chrome, not a state and not a claim */
+.perm { margin: 8px 0 0; padding: 9px 10px 10px 12px; background: rgba(255, 255, 255, 0.045); box-shadow: inset 2px 0 0 var(--stencil), inset 0 0 0 1px var(--seam); }
+.perm-title { margin: 0 0 6px; color: var(--stencil); font-weight: 600; line-height: 1.4; }
+.perm small { display: block; margin-top: 6px; color: var(--stencil-2); font-size: 11.5px; }
+.perm-detail { display: block; margin-top: 3px; padding: 4px 6px; background: #0a0d12; font: 11.5px/1.45 var(--font-mono); color: var(--stencil); white-space: pre-wrap; word-break: break-all; max-height: 140px; overflow: auto; }
+.inv-steps .perm-detail { color: var(--stencil-2); font-size: 10.5px; }
+.perm-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 9px; }
 .inv-problem { margin: 0 0 6px; padding-left: 10px; box-shadow: inset 2px 0 0 var(--edge); font: 12px var(--font-mono); color: var(--stencil-2); }
 .finding h2 { color: var(--claim); }
 .finding .claim { margin-bottom: 0; }
@@ -455,6 +462,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .orb-label { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 1px 4px 1px 7px; background: var(--armor); box-shadow: inset 0 0 0 1px var(--seam); font: 600 11px/1.4 var(--font-display); font-stretch: 88%; color: var(--stencil); white-space: nowrap; }
 .orb-label kbd { margin: 0 0 0 3px; padding: 0 3px; font-size: 10px; }
 .orb-busy .orb-label { color: var(--claim); box-shadow: inset 0 0 0 1px rgba(180, 156, 255, 0.45); }
+.orb-needs .orb-label { color: var(--hull); background: var(--stencil); box-shadow: none; }
 .ask { --cut: 10px; position: relative; width: 440px; max-width: calc(100vw - 340px); padding: 14px 16px 14px; }
 .ask h2 { margin-top: 0; padding-right: 22px; }
 .ask textarea { display: block; width: 100%; box-sizing: border-box; resize: vertical; min-height: 64px; max-height: 220px; padding: 9px 10px; border: 0; background: rgba(255, 255, 255, 0.035); box-shadow: inset 0 0 0 1px var(--edge); color: var(--stencil); font: 14px/1.45 var(--font-body); outline: 0; }

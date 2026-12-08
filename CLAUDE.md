@@ -7,6 +7,8 @@ Axonometric monitoring viewer for a microservice estate (HTTP, Kafka, SQS and ot
 - Service env: `HOLOPLANE_CONFIG` (settings file), `HOLOPLANE_DATA` (investigations, lock), `PORT`, `HOST`. Test runs
   must use their own `HOLOPLANE_DATA` and `HOLOPLANE_CONFIG`, never the project's: the user's dev server owns those.
   Test the Claude Code runner with a stand-in command, never the real `claude`: a real run uses the user's account.
+  `scripts/fake-claude.mjs` stands in for the SDK engine. The Agent SDK is pinned with its Claude Code (SDK 0.3.N,
+  Claude Code 2.1.N); its bundled binary is stubbed out in `package.json` overrides, so never remove those.
 - `npm run demo:topology` rewrites `public/demo/topology.json` from `src/lib/demo.ts`; check:model fails if it is stale.
 - Type-check with `npx tsc --noEmit -p .`
 - Node >= 26. `src/lib/` uses erasable syntax and `.ts` import extensions so the check script can import it.
@@ -22,7 +24,8 @@ Axonometric monitoring viewer for a microservice estate (HTTP, Kafka, SQS and ot
   (what the dialog may change), `demo-investigation.ts` (the scripted agent). The viewer loads the topology from `public/demo/topology.json`,
   never from `demo.ts` directly.
 - `service/` — `api.ts` (settings, clock, investigations, events), `runner.ts` (command, webhook and Claude Code
-  runners), `claude.ts` (Claude Code headless: prompt, arguments, reading its stream-json), `tools.ts` (MCP tools for
+  runners), `claude.ts` (Claude Code headless: prompt, arguments, reading its stream-json), `sdk.ts` (the Claude Code
+  runner's Agent SDK engine: the installed `claude`, in-process tools, permission requests), `tools.ts` (MCP tools for
   the agent of a running investigation, at `/api/mcp`), `server.ts` (standalone). Mounted into the dev server by
   `astro.config.mjs`. `holoplane.config.example.json` shows a Claude Code runner.
 - `src/components/scene/` — R3F scene; `layout.ts` holds the rule that x is the same in both modes, and the live

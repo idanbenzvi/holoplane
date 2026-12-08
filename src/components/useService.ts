@@ -55,6 +55,8 @@ export function useService() {
       send<Investigation>('POST', '/investigations', { at: isoAt(minute), ...ask }),
     review: (id: string, node: string, review: Review) => send<Investigation>('POST', `/investigations/${id}/reviews`, { node, review }),
     stop: (id: string) => send<Investigation>('POST', `/investigations/${id}/stop`, {}),
+    /** a person's answer to the agent's request to use something its runner does not allow */
+    answer: (id: string, ask: string, answer: 'allow' | 'deny') => send<Investigation>('POST', `/investigations/${id}/asks/${ask}`, { answer }),
     saveSettings: (investigations: Editable) => send<{ settings: Settings }>('PUT', '/settings', { investigations }),
   };
 }

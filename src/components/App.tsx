@@ -368,6 +368,7 @@ function Console({ topo }: { topo: Topology }) {
               onSelect={select}
               onReview={(node, r) => act(service.review(findings.id, node, r))}
               onStop={() => act(service.stop(findings.id))}
+              onAnswer={(ask, answer) => act(service.answer(findings.id, ask, answer))}
               onClose={() => setFindingsShown(false)}
             />
           )

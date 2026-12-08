@@ -99,6 +99,25 @@ export interface Claim extends Omit<z.infer<typeof ClaimLine>, 'type'> {
 }
 export type TimelineEntry = Omit<z.infer<typeof EventLine>, 'type'>;
 
+/**
+ * The agent asked to use something its runner does not allow: a person answers in the viewer. Asked only through the
+ * Agent SDK engine; the CLI engine denies instead. What is shown is Claude Code's own description and the input.
+ */
+export interface Ask {
+  id: string;
+  tool: string;
+  /** Claude Code's sentence for the request, such as "Claude wants to run kubectl get pods" */
+  title: string;
+  /** the command or input, cut short */
+  detail: string;
+  /** why it was asked: no rule allows it */
+  reason?: string;
+  at: string;
+  /** withdrawn: the run ended or moved on before anyone answered */
+  status: 'waiting' | 'allowed' | 'denied' | 'withdrawn';
+  answeredAt?: string;
+}
+
 export interface Investigation {
   id: string;
   /** without the callback and MCP address: the token stays on the server */
@@ -118,6 +137,8 @@ export interface Investigation {
   problems: string[];
   /** what the runner told about itself: Claude Code's session (to continue it by hand), its cost estimate and turns */
   run?: { session?: string; costUsd?: number; turns?: number };
+  /** what the agent asked a person to allow (the Agent SDK engine); absent on older investigations */
+  asks?: Ask[];
 }
 
 /** Check one runner line, already parsed from JSON. */

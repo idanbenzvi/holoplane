@@ -140,14 +140,23 @@ export function stepFor(tool: string, input: Json, resolve: (ref: string) => str
   }
 }
 
-/** Read one line of Claude Code's stream-json output. Unknown events and fields are ignored. */
-export function readEvent(line: string, o: { label: string; skill?: string; resolve: (ref: string) => string | undefined }): News[] {
-  let e: Json;
+type ReadOptions = { label: string; skill?: string; resolve: (ref: string) => string | undefined };
+
+/** Read one line of Claude Code's stream-json output (the CLI engine). Unknown events and fields are ignored. */
+export function readEvent(line: string, o: ReadOptions): News[] {
+  let e: unknown;
   try {
-    e = JSON.parse(line) as Json;
+    e = JSON.parse(line);
   } catch {
     return [];
   }
+  return readMessage(e, o);
+}
+
+/** Read one of Claude Code's messages, from a line of its output or as the Agent SDK hands it over. */
+export function readMessage(message: unknown, o: ReadOptions): News[] {
+  if (!message || typeof message !== 'object') return [];
+  const e = message as Json;
   const out: News[] = [];
   if (e.type === 'system' && e.subtype === 'init') {
     if (str(e.model)) out.push({ agent: `${o.label} (${str(e.model)})` });

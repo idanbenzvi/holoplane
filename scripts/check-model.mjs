@@ -10,6 +10,8 @@ import { assess, assessNode, isAbnormal, notifiable, origins } from '../src/lib/
 import { edit, parseSettings } from '../src/lib/settings.ts';
 import { lagKey, linkKey, linkStyle, parseTopology, reach } from '../src/lib/topology.ts';
 import { claudeArgs, claudePrompt, readEvent, stopReason } from '../service/claude.ts';
+import { findExecutable, runSdk, sdkVersion, versionNote } from '../service/sdk.ts';
+import { holoplaneServer } from '../service/tools.ts';
 import { DATA, foldable, groupNames, groupOf, NO_OWNER, onDataFloor, placeOf, project } from '../src/lib/view.ts';
 
 // the file the viewer loads is valid and matches the generator
@@ -326,5 +328,54 @@ assert.ok(result.some((n) => /denied Bash: .*allowedTools/.test(n.problem ?? '')
 const end = result.find((n) => n.result).result;
 assert.equal(end.ok, false);
 assert.match(stopReason(end), /maxBudgetUsd/);
+
+// The Claude Code runner's SDK engine. It must run the installed Claude Code, never a bundled copy, and its version must
+// match Claude Code's. Run against a stand-in that speaks the SDK's protocol: never the real claude.
+assert.equal(cr.engine, 'cli', 'the CLI engine stays the default');
+assert.equal(sdkVersion(), '0.3.337', 'package.json pins the SDK with the Claude Code it was made for');
+assert.equal(versionNote('2.1.337', '0.3.337'), null);
+assert.match(versionNote('2.1.339', '0.3.337'), /2\.1\.339 runs with Agent SDK 0\.3\.337.*Upgrade them together/);
+assert.equal(versionNote('stand-in', '0.3.337'), null, 'an unknown version is not a mismatch');
+assert.ok(findExecutable('node', '/'), 'a command on the PATH is found');
+assert.equal(findExecutable('no-such-claude-here', '/'), null);
+assert.equal(findExecutable('./missing/claude', '/tmp'), null);
+const sdkRunner = parseSettings({ runners: { c: { kind: 'claude', engine: 'sdk', skill: 'ops:investigate' } }, investigations: { runner: 'c' } }).runners.c;
+assert.equal(sdkRunner.engine, 'sdk');
+const fake = new URL('./fake-claude.mjs', import.meta.url).pathname;
+async function viaSdk(answer) {
+  const said = [];
+  const asked = [];
+  const messages = [];
+  const tools = holoplaneServer({
+    investigation: { id: 'inv-sdk', request: ask(20) },
+    topology: topo,
+    facts: (minute) => { const snap = demoSnapshot(topo, minute); return { snap, health: assess(topo, snap) }; },
+    pages: (minute) => demoPages(topo, minute).map((p) => attribute(topo, p)),
+    report: (line) => { said.push(line); return null; },
+  });
+  const error = await new Promise((done) => runSdk({
+    runner: sdkRunner, executable: fake, prompt: 'What is going wrong at 14:20?', cwd: process.cwd(), timeoutMs: 30000, tools,
+    onMessage: (m) => messages.push(m),
+    ask: async (tool, input, opts) => {
+      if (opts.mcpServer?.source === 'sdk' && tool.startsWith('mcp__holoplane__')) return { behavior: 'allow', updatedInput: input };
+      asked.push({ tool, input, title: opts.title, reason: opts.decisionReason });
+      return answer === 'allow' ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'denied' };
+    },
+    onEnd: done,
+  }));
+  return { error, said, asked, messages };
+}
+for (const answer of ['allow', 'deny']) {
+  const r = await viaSdk(answer);
+  assert.equal(r.error, null, `the SDK run ended cleanly (${answer})`);
+  assert.equal(r.asked.length, 1, "a person is asked about the command only: Holoplane's own tools are allowed by where they come from");
+  assert.equal(r.asked[0].tool, 'Bash');
+  assert.match(r.asked[0].title, /kubectl get pods/);
+  assert.ok(r.asked[0].reason, "Claude Code's reason reaches the person");
+  assert.equal(r.said.some((l) => l.type === 'claim'), answer === 'allow', `the claim needs the command (${answer})`);
+  assert.equal(r.said.at(-1).type, 'done', 'finish reaches the investigation in-process');
+  const news = r.messages.flatMap((m) => readEvent(JSON.stringify(m), { label: 'Claude Code', resolve: () => undefined }));
+  assert.ok(news.some((x) => x.session) && news.some((x) => x.result?.ok), "the SDK's messages read like the CLI's");
+}
 
 console.log('model ok:', topo.nodes.length, 'nodes,', topo.links.length, 'links,', teams.length, 'teams; chain tops at 14:20:', origins(topo, h20).map((o) => `${name(o.id)} (${o.affected} alerting downstream)`).join(', '), `; investigation at 14:20: ${inv20.claims.length} claims`);

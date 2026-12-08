@@ -42,7 +42,11 @@ export function Ask({ open, onOpen, running, why, agent, clock, live, node, page
   useEffect(() => { setAboutPage(true); }, [page?.id]);
   useEffect(() => { if (open) input.current?.focus(); }, [open]);
 
-  const blocked = why ?? (running ? `${running.agent} is still on "${running.request.question}". One question at a time.` : undefined);
+  /** the running agent waits for a person to allow or deny something */
+  const needs = running?.asks?.filter((a) => a.status === 'waiting').length ?? 0;
+  const blocked = why ?? (running
+    ? needs ? `${running.agent} is waiting for your answer on "${running.request.question}".` : `${running.agent} is still on "${running.request.question}". One question at a time.`
+    : undefined);
   const send = () => {
     const q = text.trim();
     if (!q || blocked || sending) return;
@@ -113,11 +117,11 @@ export function Ask({ open, onOpen, running, why, agent, clock, live, node, page
         )}
       </AnimatePresence>
       <button
-        className={`orb-button ${running ? 'orb-busy' : ''}`}
-        aria-label={running ? `${running.agent} is investigating. Ask about the system` : 'Ask about the system'}
-        aria-expanded={open}
-        title={running ? `${running.agent} is investigating` : 'Ask about the system (a)'}
-        onClick={() => onOpen(!open)}
+        className={`orb-button ${running ? 'orb-busy' : ''} ${needs ? 'orb-needs' : ''}`}
+        aria-label={needs ? `${running!.agent} is waiting for your answer` : running ? `${running.agent} is investigating. Ask about the system` : 'Ask about the system'}
+        aria-expanded={needs ? undefined : open}
+        title={needs ? `${running!.agent} is waiting for your answer` : running ? `${running.agent} is investigating` : 'Ask about the system (a)'}
+        onClick={() => (needs ? onShowRunning() : onOpen(!open))}
       >
         <Orb
           colors={['#b49cff', '#8b7cf6', '#2a2148']}
@@ -130,7 +134,7 @@ export function Ask({ open, onOpen, running, why, agent, clock, live, node, page
           forceHoverState={!!running || open}
           dpr={2}
         />
-        <span className="orb-label">{running ? 'Working' : 'Ask'}<kbd>a</kbd></span>
+        <span className="orb-label">{needs ? 'Needs you' : running ? 'Working' : 'Ask'}<kbd>a</kbd></span>
       </button>
     </div>
   );

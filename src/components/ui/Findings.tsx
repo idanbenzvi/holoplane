@@ -1,6 +1,6 @@
 import { motion } from 'motion/react';
 import { minuteAt } from '../../lib/demo.ts';
-import { CONFIDENCE, ROLE_LABEL, ROLES, SOURCE_LABEL, type Claim, type Confidence, type Investigation, type Review, type Role } from '../../lib/findings.ts';
+import { CONFIDENCE, ROLE_LABEL, ROLES, SOURCE_LABEL, type Ask, type Claim, type Confidence, type Investigation, type Review, type Role } from '../../lib/findings.ts';
 import { clockText } from '../../lib/health.ts';
 import { nameOf, type Topology } from '../../lib/topology.ts';
 
@@ -60,6 +60,26 @@ export function ClaimCard({ topo, claim, onSelect, onReview }: CardProps) {
   );
 }
 
+const ANSWERED: Record<Exclude<Ask['status'], 'waiting'>, string> = { allowed: 'Allowed', denied: 'Denied', withdrawn: 'Not answered in time' };
+
+/**
+ * The agent wants something its runner does not allow, and waits for a person. It shows Claude Code's own sentence
+ * and the exact command or input: approve what you have read. Allowing covers this one use only.
+ */
+function AskCard({ ask, agent, onAnswer }: { ask: Ask; agent: string; onAnswer: (answer: 'allow' | 'deny') => void }) {
+  return (
+    <div className="perm" role="alert" aria-label={`${agent} asks to use ${ask.tool}`}>
+      <p className="perm-title">{ask.title}</p>
+      <code className="perm-detail">{ask.detail}</code>
+      {ask.reason && <small>{ask.reason}</small>}
+      <div className="perm-actions">
+        <button className="btn btn-small" onClick={() => onAnswer('deny')}>Deny</button>
+        <button className="btn btn-small btn-primary" onClick={() => onAnswer('allow')}>Allow once</button>
+      </div>
+    </div>
+  );
+}
+
 interface PanelProps {
   topo: Topology;
   investigations: Investigation[];
@@ -68,15 +88,19 @@ interface PanelProps {
   onSelect: (id: string) => void;
   onReview: (node: string, review: Review) => void;
   onStop: () => void;
+  onAnswer: (ask: string, answer: 'allow' | 'deny') => void;
   onClose: () => void;
 }
 
-export function InvestigationPanel({ topo, investigations, shown, onShow, onSelect, onReview, onStop, onClose }: PanelProps) {
+export function InvestigationPanel({ topo, investigations, shown, onShow, onSelect, onReview, onStop, onAnswer, onClose }: PanelProps) {
   const inv = shown;
   const index = investigations.findIndex((i) => i.id === inv.id);
   const last = inv.steps.at(-1);
   const took = inv.finishedAt ? Math.max(1, Math.round((Date.parse(inv.finishedAt) - Date.parse(inv.startedAt)) / 1000)) : 0;
   const card = (c: Claim) => <ClaimCard key={c.node} topo={topo} claim={c} onSelect={onSelect} onReview={(r) => onReview(c.node, r)} />;
+  const asks = inv.asks ?? [];
+  const open = asks.filter((a) => a.status === 'waiting');
+  const answered = asks.filter((a) => a.status !== 'waiting');
 
   return (
     <motion.aside className="plate right deploy findings" exit={{ x: 24, opacity: 0 }} transition={{ duration: 0.2 }} aria-label="Investigation">
@@ -108,10 +132,14 @@ export function InvestigationPanel({ topo, investigations, shown, onShow, onSele
         {inv.status === 'running' && (
           <div className="inv-status inv-running" role="status">
             <i className="scanbar" aria-hidden="true" />
-            <span>{last ? last.text : 'Starting the agent'}<small>{inv.steps.length} checks, {inv.claims.length} claims so far</small></span>
+            <span>
+              {open.length ? `Waiting for you: ${open.length === 1 ? 'one request' : `${open.length} requests`}` : last ? last.text : 'Starting the agent'}
+              <small>{inv.steps.length} checks, {inv.claims.length} claims so far</small>
+            </span>
             <button className="btn btn-small" onClick={onStop}>Stop</button>
           </div>
         )}
+        {open.map((a) => <AskCard key={a.id} ask={a} agent={inv.agent} onAnswer={(answer) => onAnswer(a.id, answer)} />)}
         {inv.status === 'done' && (
           <p className="inv-status">
             Done in {took}s, about {clockText(minuteAt(inv.request.at))}
@@ -151,6 +179,19 @@ export function InvestigationPanel({ topo, investigations, shown, onShow, onSele
               {inv.steps.map((s, i) => (
                 <li key={i}>
                   {s.node ? <button onClick={() => onSelect(s.node!)}>{s.text}</button> : s.text}
+                </li>
+              ))}
+            </ol>
+          </details>
+        )}
+        {answered.length > 0 && (
+          <details className="inv-steps">
+            <summary>What it asked you <em className="num">{answered.length}</em></summary>
+            <ol>
+              {answered.map((a) => (
+                <li key={a.id}>
+                  <b>{ANSWERED[a.status as Exclude<Ask['status'], 'waiting'>]}</b>: {a.title}
+                  <code className="perm-detail">{a.detail}</code>
                 </li>
               ))}
             </ol>

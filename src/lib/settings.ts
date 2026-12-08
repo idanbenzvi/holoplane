@@ -24,8 +24,14 @@ const Runner = z.discriminatedUnion('kind', [
     /** Claude Code, run headless (`claude -p`) with its installed plugins and skills, reporting through Holoplane's tools */
     kind: z.literal('claude'),
     label: z.string().optional(),
-    /** the Claude Code CLI */
+    /** the Claude Code CLI, by name on the PATH or by path */
     command: z.string().min(1).default('claude'),
+    /**
+     * How Holoplane drives it. cli: `claude -p`, Holoplane's tools over HTTP, and anything not allowed is denied.
+     * sdk: the Agent SDK, Holoplane's tools in-process, and anything not allowed is asked of a person in the viewer.
+     * The SDK runs this same `command`; keep its version matched to the SDK's (package.json pins both).
+     */
+    engine: z.enum(['cli', 'sdk']).default('cli'),
     /** the investigation skill, as Claude Code names it: plugin-name:skill-name */
     skill: z.string().min(1).optional(),
     /** plugins for these runs only, besides the installed ones: folders or .zip files */
@@ -40,7 +46,7 @@ const Runner = z.discriminatedUnion('kind', [
     maxBudgetUsd: z.number().positive().optional(),
     /** how Claude Code reaches this service for Holoplane's tools. Default: the address the viewer uses. */
     serviceUrl: z.url().optional(),
-    /** more arguments for Claude Code, after Holoplane's own */
+    /** more arguments for Claude Code, after Holoplane's own (cli only) */
     extraArgs: z.array(z.string()).default([]),
   }),
 ]);
@@ -110,4 +116,4 @@ export const START_LABEL: Record<Editable['start'], string> = {
 export const describeRunner = (r: Runner) =>
   r.kind === 'command' ? r.command.join(' ')
   : r.kind === 'webhook' ? `POST ${r.url}`
-  : `${r.command} -p${r.skill ? `, skill ${r.skill}` : ''}${r.pluginDirs.length ? `, plugins ${r.pluginDirs.join(' ')}` : ''}`;
+  : `${r.engine === 'sdk' ? `${r.command} through the Agent SDK, asks before what is not allowed` : `${r.command} -p`}${r.skill ? `, skill ${r.skill}` : ''}${r.pluginDirs.length ? `, plugins ${r.pluginDirs.join(' ')}` : ''}`;
