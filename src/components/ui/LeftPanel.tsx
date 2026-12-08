@@ -132,7 +132,7 @@ export function LeftPanel({ topo, mode, health, roots, view, folded, groups, hid
           </>
         )}
         <p className="keys">
-          <kbd>m</kbd> mode <kbd>g</kbd> group <kbd>i</kbd> incident <kbd>l</kbd> live <kbd>/</kbd> find <kbd>shift</kbd> drag to pan
+          <kbd>m</kbd> mode <kbd>g</kbd> group <kbd>i</kbd> incident <kbd>l</kbd> live <kbd>/</kbd> find <kbd>a</kbd> ask <kbd>p</kbd> paging <kbd>shift</kbd> drag to pan
         </p>
       </div>
     </aside>

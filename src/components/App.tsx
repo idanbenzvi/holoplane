@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { DURATION, demoEvents, demoSnapshot, demoWorkload, isoAt, minuteAt } from '../lib/demo.ts';
+import { DURATION, demoEvents, demoPages, demoSnapshot, demoWorkload, isoAt, minuteAt } from '../lib/demo.ts';
+import { attribute, byPressing } from '../lib/pagerduty.ts';
 import { DEFAULT_DASHBOARDS, grafanaUrl } from '../lib/sources.ts';
 import { claimedNodes, standing, type TimelineEntry } from '../lib/findings.ts';
 import { assess, clockText, isAbnormal, notifiable, origins, type Level } from '../lib/health.ts';
@@ -9,9 +10,11 @@ import { foldable, placeOf, project, type GroupBy, type View } from '../lib/view
 import Radar from './reactbits/Radar.tsx';
 import type { Shot } from './scene/Rig.tsx';
 import { Scene } from './scene/Scene.tsx';
+import { Ask } from './ui/Ask.tsx';
 import { InvestigationPanel } from './ui/Findings.tsx';
 import { Inspector } from './ui/Inspector.tsx';
 import { LeftPanel } from './ui/LeftPanel.tsx';
+import { PagesPanel } from './ui/Pages.tsx';
 import { Search } from './ui/Search.tsx';
 import type { Opener } from './ui/Source.tsx';
 import { SettingsDialog } from './ui/Settings.tsx';
@@ -106,6 +109,9 @@ function Console({ topo }: { topo: Topology }) {
   const [findingsShown, setFindingsShown] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [pagesOpen, setPagesOpen] = useState(false);
+  const [pickedPage, setPickedPage] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
 
   useEffect(() => {
     const id = setInterval(() => setNow(clockNow()), 1000);
@@ -138,6 +144,15 @@ function Console({ topo }: { topo: Topology }) {
     href: grafanaUrl(grafana?.url ?? '', grafana?.dashboards ?? {}, src, isoAt(sampled)),
     dashboard: grafana?.dashboards?.[src.dashboard]?.title ?? DEFAULT_DASHBOARDS[src.dashboard].title,
   }), [grafana, sampled]);
+  // who is being paged: PagerDuty read every `refreshSeconds`, each page tied to its node where its labels say which
+  const pd = service.settings?.sources.pagerduty;
+  const pdEvery = pd?.refreshSeconds ?? 60;
+  const pagedAt = live ? Math.floor((now * 60) / pdEvery + 1e-6) * (pdEvery / 60) : t;
+  const pages = useMemo(
+    () => demoPages(topo, pagedAt).map((p) => attribute(topo, p, pd?.services ?? {})).sort(byPressing),
+    [topo, pagedAt, pd],
+  );
+  const picked = pages.find((p) => p.id === pickedPage) ?? null;
   const health = useMemo(() => assess(topo, snap), [topo, snap]);
   const roots = useMemo(() => origins(topo, health), [topo, health]);
   const rootIds = useMemo(() => new Set(roots.map((r) => r.id)), [roots]);
@@ -190,12 +205,15 @@ function Console({ topo }: { topo: Topology }) {
   useEffect(() => { if (live) setPlaying(false); }, [live]);
   const goLive = () => { setReplay(null); setPlaying(false); };
 
-  const investigate = () => {
+  /** start an investigation about the moment shown: a question, the nodes or the page it is about */
+  const investigate = (ask: { question?: string; nodes?: string[]; page?: string } = {}) =>
     service
-      .investigate(t)
-      .then((inv) => { setShownId(inv.id); setFindingsShown(true); setSelected(null); })
-      .catch((e: Error) => setNotice(`The investigation did not start. ${e.message}`));
-  };
+      .investigate(t, ask)
+      .then((inv) => { setShownId(inv.id); setFindingsShown(true); setSelected(null); return true; })
+      .catch((e: Error) => { setNotice(`The investigation did not start. ${e.message}`); return false; });
+  const runner = service.settings?.runners[service.settings.investigations.runner];
+  const agent = runner?.label ?? (runner?.kind === 'claude' ? 'Claude Code' : (service.settings?.investigations.runner ?? 'The agent'));
+  const offline = service.status === 'down' ? 'Needs the Holoplane service, which is not running.' : service.status === 'connecting' ? 'Connecting to the Holoplane service.' : undefined;
   const act = (p: Promise<unknown>) => p.catch((e: Error) => setNotice(e.message));
 
   useEffect(() => {
@@ -223,13 +241,15 @@ function Console({ topo }: { topo: Topology }) {
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).matches('input[type=text], input:not([type])')) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).matches('input[type=text], input:not([type]), textarea')) return;
+      if (e.key === 'a') { e.preventDefault(); setAsking(true); }
+      if (e.key === 'p') setPagesOpen((o) => !o);
       if (e.key === 'm') setMode((m) => (m === 'structure' ? 'incident' : 'structure'));
       if (e.key === 'g') setView((v) => ({ ...v, by: v.by === 'domain' ? 'owner' : 'domain' }));
       if (e.key === 'i') setView((v) => ({ ...v, incidentOnly: !v.incidentOnly }));
       if (e.key === 'l') { setReplay(null); setPlaying(false); }
       if (e.key === '/') { e.preventDefault(); setSearching(true); }
-      if (e.key === 'Escape') { setSearching(false); setSelected(null); }
+      if (e.key === 'Escape') { setSearching(false); setAsking(false); setPagesOpen(false); setSelected(null); }
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
@@ -247,6 +267,13 @@ function Console({ topo }: { topo: Topology }) {
   // A rule decides, never a model. Warnings stay on the map.
   const notify = notifiable(roots, health).filter((o) => !dismissed.has(o.id));
   const alert = notify[0];
+  const top = roots[0];
+  const suggestions = [
+    picked && !picked.node && `Where does PagerDuty #${picked.number} come from?`,
+    selected && `What does ${nameOf(topo, selected)} depend on, and is any of it alerting?`,
+    top && top.id !== selected && `Why is ${nameOf(topo, top.id)} alerting?`,
+    `What changed in the 30 minutes before ${clockText(t)}?`,
+  ].filter((s): s is string => !!s).slice(0, 3);
   const dismiss = (id: string) => setDismissed((d) => new Set(d).add(id));
 
   return (
@@ -290,7 +317,10 @@ function Console({ topo }: { topo: Topology }) {
         onMode={setMode}
         onShot={(preset) => setShot((s) => ({ preset, nonce: s.nonce + 1 }))}
         onSearch={() => setSearching(true)}
-        onInvestigate={investigate}
+        onInvestigate={() => investigate()}
+        paging={pages}
+        pagesOpen={pagesOpen}
+        onPages={() => setPagesOpen((o) => !o)}
         onFindings={() => { setFindingsShown((s) => !s); if (!findingsShown) setSelected(null); }}
         onSettings={() => setSettingsOpen(true)}
       />
@@ -320,6 +350,8 @@ function Console({ topo }: { topo: Topology }) {
             snap={snap}
             workload={workload}
             open={open}
+            pages={pages.filter((p) => p.node === selected)}
+            pagerduty={pd?.url ?? ''}
             finding={findings ? { agent: findings.agent, claim: findings.claims.find((c) => c.node === selected) ?? null } : null}
             onReview={(node, r) => findings && act(service.review(findings.id, node, r))}
             onSelect={select}
@@ -354,6 +386,39 @@ function Console({ topo }: { topo: Topology }) {
         </>
       )}
       {notice && <p className="plate notice-line" role="alert">{notice}</p>}
+      <AnimatePresence>
+        {pagesOpen && (
+          <PagesPanel
+            key="pages"
+            topo={topo}
+            pages={pages}
+            base={pd?.url ?? ''}
+            read={{ live, at: pagedAt, every: pdEvery }}
+            picked={pickedPage}
+            canAsk={!offline && !running}
+            why={offline ?? (running ? `${running.agent} is still investigating. One at a time.` : undefined)}
+            onPick={(p) => { setPickedPage((id) => (id === p.id ? null : p.id)); if (p.node) select(p.node); }}
+            onInvestigate={(p) => investigate({ page: p.id })}
+            onSelect={select}
+            onClose={() => setPagesOpen(false)}
+          />
+        )}
+      </AnimatePresence>
+      <Ask
+        open={asking}
+        onOpen={setAsking}
+        running={running}
+        why={offline}
+        agent={agent}
+        clock={clockText(t)}
+        live={live}
+        node={selected ? { id: selected, name: nameOf(topo, selected) } : null}
+        page={picked}
+        suggestions={suggestions}
+        right={insets[1] + 16}
+        onAsk={(question, nodes, page) => investigate({ question, nodes, page })}
+        onShowRunning={() => { setShownId(running!.id); setFindingsShown(true); setSelected(null); setAsking(false); }}
+      />
       {settingsOpen && service.settings && (
         <SettingsDialog
           settings={service.settings}
@@ -373,7 +438,7 @@ function Console({ topo }: { topo: Topology }) {
             </span>
             <button className="btn" onClick={() => { setMode('incident'); select(alert.id); dismiss(alert.id); }}>Show</button>
             {service.status === 'up' && (
-              <button className="btn btn-claim" disabled={!!running} onClick={() => { investigate(); dismiss(alert.id); }}>{running ? 'Investigating…' : 'Investigate'}</button>
+              <button className="btn btn-claim" disabled={!!running} onClick={() => { investigate({ nodes: [alert.id] }); dismiss(alert.id); }}>{running ? 'Investigating…' : 'Investigate'}</button>
             )}
             <button className="close" aria-label="Dismiss" onClick={() => dismiss(alert.id)}>×</button>
           </motion.div>

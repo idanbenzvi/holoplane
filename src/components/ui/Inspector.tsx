@@ -1,10 +1,12 @@
 import { motion } from 'motion/react';
 import { DURATION } from '../../lib/demo.ts';
 import { COLOR, SIGNAL, SYMPTOM, alertTone, clockText, count, distance, isAbnormal, type HealthMap, type Signal, type Snapshot, type WorkloadReport } from '../../lib/health.ts';
+import type { Placed } from '../../lib/pagerduty.ts';
 import { flowSource, lagSource, signalSource } from '../../lib/sources.ts';
 import type { Claim, Review } from '../../lib/findings.ts';
 import { channelName, lagKey, linkKey, linkWords, nameOf, nodeById, reach, type Topology } from '../../lib/topology.ts';
 import { ClaimCard } from './Findings.tsx';
+import { PageLine } from './Pages.tsx';
 import { Pods } from './Pods.tsx';
 import { Source, type Opener } from './Source.tsx';
 import DecryptedText from '../reactbits/DecryptedText.tsx';
@@ -38,6 +40,10 @@ interface Props {
   workload: WorkloadReport | null;
   /** where each number opens in Grafana */
   open: Opener;
+  /** PagerDuty pages for this node */
+  pages: Placed[];
+  /** PagerDuty's web address, for links; empty until the config file sets it */
+  pagerduty: string;
   /** the investigation shown, and its claim about this node if it made one */
   finding: { agent: string; claim: Claim | null } | null;
   onReview: (node: string, review: Review) => void;
@@ -45,7 +51,7 @@ interface Props {
   onClose: () => void;
 }
 
-export function Inspector({ topo, id, health, snap, workload, open, finding, onReview, onSelect, onClose }: Props) {
+export function Inspector({ topo, id, health, snap, workload, open, pages, pagerduty, finding, onReview, onSelect, onClose }: Props) {
   const node = nodeById(topo, id);
   const h = health.get(id)!;
   const bad = (x: string) => isAbnormal(health.get(x));
@@ -91,6 +97,13 @@ export function Inspector({ topo, id, health, snap, workload, open, finding, onR
           <span className={`chip ${h.level === 'crit' ? 'chip-crit' : ''}`} style={{ color: COLOR[h.level] }}>{status}</span>
           {changes.map((e) => <span key={e.at} className="chip chip-change">◆ {e.text} {clockText(e.at)}</span>)}
         </div>
+
+        {pages.length > 0 && (
+          <section className="node-pages" aria-label="Paging in PagerDuty">
+            <h2>Paging</h2>
+            {pages.map((p) => <PageLine key={p.id} page={p} base={pagerduty} />)}
+          </section>
+        )}
 
         {finding?.claim && (
           <section className="finding">

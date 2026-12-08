@@ -11,9 +11,10 @@ import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
-import { DEMO_NOW, DURATION, demoSnapshot, isoAt, minuteAt } from '../src/lib/demo.ts';
+import { DEMO_NOW, DURATION, demoPages, demoSnapshot, isoAt, minuteAt } from '../src/lib/demo.ts';
 import { apply, parseLine, readLine, type Investigation, type InvestigationRequest, type Review, type RunnerLine } from '../src/lib/findings.ts';
 import { assess, clockText, isAbnormal, notifiable, origins } from '../src/lib/health.ts';
+import { attribute, byPressing, type Placed } from '../src/lib/pagerduty.ts';
 import { edit, parseSettings, type Settings } from '../src/lib/settings.ts';
 import { parseTopology, type Topology } from '../src/lib/topology.ts';
 import { claudeArgs, claudePrompt, mcpConfig, readEvent, stopReason, summaryOf, type ClaudeRunner, type News } from './claude.ts';
@@ -117,17 +118,30 @@ export function createService({ root }: { root: string }) {
     persist();
   };
 
-  function start(minute: number, trigger: InvestigationRequest['trigger'], question?: string) {
+  /** PagerDuty's open incidents at a minute, each tied to its node where its labels or the config file say which */
+  const pagesAt = (topo: Topology, minute: number): Placed[] =>
+    demoPages(topo, minute).map((p) => attribute(topo, p, settings.sources.pagerduty.services)).sort(byPressing);
+
+  /** What a person asked about: nodes on the map, and a page as PagerDuty has it now, not as a browser sent it. */
+  interface Asked { question?: string; nodes?: string[]; page?: Placed }
+
+  function start(minute: number, trigger: InvestigationRequest['trigger'], asked: Asked = {}) {
     if (running()) throw new HttpError(409, 'An investigation is already running. Wait for it, or stop it.');
     const topo = topology();
     const health = assess(topo, demoSnapshot(topo, minute));
+    const { nodes = [], page } = asked;
+    const named = (id: string) => topo.nodes.find((n) => n.id === id)?.name ?? id;
+    // the page's own words reach the agent through `focus`, quoted as data; the question stays short
+    const fallback = page
+      ? page.node ? `What is behind PagerDuty #${page.number} on ${named(page.node)}?` : `Where does PagerDuty #${page.number} come from?`
+      : `What is going wrong at ${clockText(minute)}?`;
     const name = settings.investigations.runner;
     const runner = settings.runners[name];
     const id = `inv-${randomUUID().slice(0, 8)}`;
     const request: InvestigationRequest = {
       version: 1,
       id,
-      question: question?.trim() || `What is going wrong at ${clockText(minute)}?`,
+      question: asked.question?.trim() || fallback,
       at: isoAt(minute),
       window: { from: isoAt(Math.max(0, minute - 30)), to: isoAt(minute) },
       trigger,
@@ -136,6 +150,7 @@ export function createService({ root }: { root: string }) {
         return isAbnormal(h) ? [{ node: n.id, level: h.level as 'warn' | 'crit', cause: h.cause ?? '', since: h.since === null ? null : isoAt(h.since) }] : [];
       }),
       chainTops: origins(topo, health).map((o) => o.id),
+      ...(nodes.length || page ? { focus: { nodes, ...(page ? { page: { ...page, since: isoAt(page.since) } } : {}) } } : {}),
       topology: { path: topologyPath },
     };
     store.set(id, {
@@ -325,6 +340,7 @@ export function createService({ root }: { root: string }) {
           const snap = demoSnapshot(topo, minute);
           return { snap, health: assess(topo, snap) };
         },
+        pages: (minute) => pagesAt(topo, minute),
         report: (line) => take(id, readLine(line), false),
       });
     }
@@ -354,7 +370,20 @@ export function createService({ root }: { root: string }) {
       const b = await body(req);
       const asked = typeof b.at === 'string' ? minuteAt(b.at) : now();
       if (!Number.isFinite(asked)) throw new HttpError(400, '`at` must be an ISO 8601 time.');
-      return json(res, 201, start(Math.min(now(), Math.max(0, asked)), 'person', typeof b.question === 'string' ? b.question : undefined));
+      const minute = Math.min(now(), Math.max(0, asked));
+      const question = typeof b.question === 'string' ? b.question : undefined;
+      if (question && question.length > 2000) throw new HttpError(400, 'A question is at most 2000 characters.');
+      const topo = topology();
+      const nodes = Array.isArray(b.nodes) ? b.nodes : [];
+      if (nodes.length > 20 || nodes.some((id) => typeof id !== 'string' || !topo.nodes.some((n) => n.id === id))) {
+        throw new HttpError(400, '`nodes` must be up to 20 node ids from the map.');
+      }
+      let page: Placed | undefined;
+      if (b.page !== undefined) {
+        page = pagesAt(topo, minute).find((p) => p.id === b.page);
+        if (!page) throw new HttpError(400, `PagerDuty has no open incident ${String(b.page)} at ${clockText(minute)}.`);
+      }
+      return json(res, 201, start(minute, 'person', { question, nodes: [...new Set(nodes as string[])], page }));
     }
     const m = path.match(/^\/api\/investigations\/([\w-]+)\/(stop|reviews|lines)$/);
     if (method === 'POST' && m) {

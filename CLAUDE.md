@@ -16,7 +16,8 @@ Axonometric monitoring viewer for a microservice estate (HTTP, Kafka, SQS and ot
   service pushes; level from Grafana alerts and k8s facts, height from distance to the Grafana mean, origins),
   `demo.ts` (invented estate, and `demoSnapshot`, which simulates Grafana and k8s for the scripted incident),
   `view.ts` (grouping by domain or team, the data floor all stores share, folding into blocks, incident only;
-  never hides trouble), `sources.ts` (the Grafana dashboard and query behind every number), `findings.ts` (the
+  never hides trouble), `sources.ts` (the Grafana dashboard and query behind every number), `pagerduty.ts` (open
+  incidents and how a page is tied to a node), `findings.ts` (the
   investigation contract: request, runner lines, claims), `settings.ts`
   (what the dialog may change), `demo-investigation.ts` (the scripted agent). The viewer loads the topology from `public/demo/topology.json`,
   never from `demo.ts` directly.

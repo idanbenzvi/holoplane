@@ -147,8 +147,15 @@ change a node's colour, height or label. Contract: `src/lib/findings.ts`.
 - **Starting one**: on request (Investigate, about the moment shown), or also by rule when the settings say so: a
   critical notification whose chain top no investigation from the last 30 minutes covers. A rule decides when; the
   agent only explains. One runs at a time.
+- **Asking**: the orb (bottom right, or `a`) takes any question about the moment shown, through the same runner. It
+  offers the selected node and the picked PagerDuty page as what the question is about, each of which can be left
+  out, and suggests questions from what is on screen. A page can also be investigated from the paging panel: "Ask
+  where it comes from" when nothing on the map matches it. Answers come back as findings, like any investigation.
+  The orb is violet because what it starts comes back as claims; it brightens while an agent works.
 - **Request** (to the agent): id, question, the moment and a 30-minute window, who asked (a person or the rule),
-  what is alerting at that moment, the chain tops, and where the topology file is.
+  what is alerting at that moment, the chain tops, where the topology file is, and `focus`: the nodes the person
+  pointed at, and a PagerDuty page as the service read it (a browser sends only the page's id). The page's title and
+  labels reach Claude Code quoted as data. A question is at most 2000 characters.
 - **Answer**: JSON lines. `step` (what it is checking, optionally a node), `claim` (a node, a role of cause,
   contributing, effect or ruled-out, a confidence, a summary, and at least one piece of evidence: source, text,
   and the query or link that shows it), `event` (its timeline), and `done` with a summary. A claim without evidence,
@@ -219,6 +226,24 @@ opens the same view.
   into blocks for context, and so does the data floor when no store is in it, and the top bar counts alerts outside the incident. The camera frames what is shown.
 - Not built: a person's position overrides, saved named views.
 
+## Paging (PagerDuty)
+
+- The service lists PagerDuty's open incidents every `sources.pagerduty.refreshSeconds` (60 by default): title,
+  PagerDuty service, what sent the alert, urgency, triggered or acknowledged and by whom, and the alert's labels.
+  Simulated in the demo (`demoPages`), with the PagerDuty REST API (`GET /incidents`, statuses triggered and
+  acknowledged, read-only token from `tokenEnv`) as the real source. In a replay, the pages open at that moment.
+- **Placing a page** (`src/lib/pagerduty.ts`): the config file's `sources.pagerduty.services` (PagerDuty service to
+  node) first, then the labels: a pod in a namespace, then a label naming exactly one node (k8s_workload, service,
+  app, application, db_name and the like). Never a guess from the title. A page nothing places stays unplaced: a
+  business metric or a synthetic check often names no service, and finding where it comes from is a question for
+  an investigation.
+- **Pages never colour the map.** The same alert often reaches Grafana and PagerDuty; colouring from both would
+  count it twice. The top bar counts what is paging (rose when anything is high urgency) and how many are unplaced;
+  the panel (`p`) lists them most pressing first; a placed page selects its node, and the inspector lists the pages
+  for the selected node. Each opens in PagerDuty once `sources.pagerduty.url` is set.
+- The agent's `get_pages` tool gives the same list. An investigation skill with its own PagerDuty access can read
+  more: incident notes, timelines, who was paged.
+
 ## Notifications
 
 - Take existing Grafana, Alertmanager or Coralogix alerts; do not add a second set of thresholds.
@@ -230,7 +255,8 @@ opens the same view.
 
 Built, for the agent of a running investigation (`service/tools.ts`, streamable HTTP at `/api/mcp`, stateless, the
 run's bearer token): `get_state(at)` (what is alerting, no data, chain tops, changes), `get_node(node, at)` (state,
-signals against the mean, alerts, pods, consumer lag, changes, neighbours upstream and downstream), `get_map(domain)`;
+signals against the mean, alerts, pods, consumer lag, changes, neighbours upstream and downstream), `get_map(domain)`,
+`get_pages(at)` (PagerDuty's open incidents and the node each pages for, or none);
 and `report_step`, `report_claim`, `report_event`, `finish`, which take the same lines as the protocol and answer
 whether each was taken, so the agent can fix a refused one. Times are limited to the request's window; nodes go by
 id or name. The token ends with the investigation.

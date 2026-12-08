@@ -2,6 +2,7 @@
 // `npm run demo:topology` writes the estate to public/demo/topology.json, which is what the viewer loads.
 import type { Alert, PodMetrics, Pods, Signal, SignalKey, Snapshot, Symptom, WorkloadReport } from './health.ts';
 import { runtimeOf } from './sources.ts';
+import type { Page } from './pagerduty.ts';
 import { LAYERS, isAsync, lagKey, linkKey, schemeOf, type Evidence, type LinkKind, type Topology, type TopoLink, type TopoNode } from './topology.ts';
 
 const DOMAINS = ['Identity', 'Billing', 'Fulfilment', 'Catalog', 'Support', 'Analytics'];
@@ -409,3 +410,22 @@ export function demoWorkload(topo: Topology, id: string, t: number): WorkloadRep
 
 /** Every event in the demo window, for the timeline. */
 export const demoEvents = () => EVENTS.map((e) => ({ at: e.at, node: idOf(e.name), text: e.text }));
+
+/**
+ * The demo's PagerDuty: what is paging at minute t. Three pages carry labels that name something on the map; two do
+ * not (a business metric, a synthetic check), as real ones often don't. Acknowledged pages say who has them.
+ */
+export function demoPages(topo: Topology, t: number): Page[] {
+  const invoicer = topo.nodes.find((n) => n.name === 'invoicer');
+  const pod = invoicer ? (demoWorkload(topo, invoicer.id, Math.max(t, 11))?.pods[0]?.name ?? 'invoicer-0') : 'invoicer-0';
+  const all: (Page & { ack?: [number, string] })[] = [
+    { id: 'Q0ETL7KX', number: 4811, title: 'EtlJobFailed: nightly export, retries exhausted', service: 'Data platform', source: 'Coralogix', urgency: 'low', status: 'triggered', since: 6, ack: [9, 'Data platform on call'], labels: { alertname: 'EtlJobFailed', application: 'etl-worker', subsystem: 'export' } },
+    { id: 'Q1LDG9RW', number: 4812, title: 'DatabaseSlowQueries: ledger-db', service: 'Billing platform', source: 'Grafana', urgency: 'high', status: 'triggered', since: 9, ack: [13, 'Billing primary'], labels: { alertname: 'DatabaseSlowQueries', db_name: 'ledger-db', severity: 'critical' } },
+    { id: 'Q3INV2CL', number: 4813, title: 'KubePodCrashLooping: billing/invoicer', service: 'Kubernetes prod-eu', source: 'Alertmanager', urgency: 'high', status: 'triggered', since: 11, labels: { alertname: 'KubePodCrashLooping', namespace: 'billing', pod, container: 'invoicer' } },
+    { id: 'Q4CNV8BF', number: 4814, title: 'Checkout conversion 34% below forecast (EU)', service: 'Checkout KPIs', source: 'Grafana, business metrics', urgency: 'high', status: 'triggered', since: 14, labels: { alertname: 'CheckoutConversionBelowForecast', team: 'growth', region: 'eu-west-1' } },
+    { id: 'Q5SYN4OR', number: 4815, title: 'Synthetic check failing: POST /api/orders from 3 of 5 locations', service: 'Public API', source: 'Synthetic monitoring', urgency: 'high', status: 'triggered', since: 16.5, labels: { check: 'orders-api-eu', method: 'POST', path: '/api/orders' } },
+  ];
+  return all
+    .filter((p) => p.since <= t)
+    .map(({ ack, ...p }) => (ack && ack[0] <= t ? { ...p, status: 'acknowledged' as const, assignee: ack[1] } : p));
+}

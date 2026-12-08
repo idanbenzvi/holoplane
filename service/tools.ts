@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { isoAt, minuteAt } from '../src/lib/demo.ts';
 import { CONFIDENCE, Evidence, ROLES, type Investigation } from '../src/lib/findings.ts';
 import { isAbnormal, origins, SIGNAL, type HealthMap, type Snapshot } from '../src/lib/health.ts';
+import type { Placed } from '../src/lib/pagerduty.ts';
 import { lagKey, linkKey, linkTransport, linkWords, neighbours, reach, transportName, type Topology } from '../src/lib/topology.ts';
 
 export interface Scope {
@@ -16,12 +17,14 @@ export interface Scope {
   topology: Topology;
   /** the facts the map shows at a minute */
   facts: (minute: number) => { snap: Snapshot; health: HealthMap };
+  /** PagerDuty's open incidents at a minute, each tied to its node when its labels or the config file say which */
+  pages: (minute: number) => Placed[];
   /** take a report; the reason it was refused, or null */
   report: (line: Record<string, unknown>) => string | null;
 }
 
 const INSTRUCTIONS = `Holoplane is a live map of a microservice estate: HTTP between services, Kafka topics and queues (SQS, RabbitMQ), and stores. These tools belong to one investigation.
-Read tools (get_state, get_node, get_map) give the facts the map shows: Grafana alert rules firing, k8s state, how far
+Read tools (get_state, get_node, get_map, get_pages) give the facts the map shows: Grafana alert rules firing, k8s state, how far
 each signal is from its Grafana mean, consumer lag, deploys and other changes. They say what is firing, not why.
 Report tools (report_step, report_claim, report_event, finish) put your work in front of the person reading the map.`;
 
@@ -134,6 +137,19 @@ function register(server: McpServer, s: Scope) {
       domains: topo.domains,
       nodes: nodes.map((n) => ({ id: n.id, name: n.name, kind: n.kind, domain: n.domain, owner: n.owner, ...(n.external ? { external: true } : {}), ...(n.managed ? { managed: n.managed } : {}) })),
       links: topo.links.filter((l) => ids.has(l.from) || ids.has(l.to)).map((l) => ({ from: l.from, to: l.to, kind: l.kind, ...(l.group ? { group: l.group } : {}) })),
+    });
+  });
+
+  server.registerTool('get_pages', {
+    title: 'Who is being paged',
+    description: `PagerDuty's open incidents at a moment (by default the one asked about, ${req.at}), most pressing first: title, service, where the alert came from, urgency, triggered or acknowledged and by whom, its labels, and the node it pages for. node is null when neither its labels nor Holoplane's config tie it to anything on the map: business metrics and synthetic checks often name no service. A page is an alert that fired, not a cause.`,
+    inputSchema: { at: z.string().optional().describe('ISO 8601 time; default: the moment asked about') },
+    annotations: { readOnlyHint: true },
+  }, ({ at }) => {
+    const m = moment(at);
+    return text({
+      at: isoAt(m),
+      pages: s.pages(m).map((p) => ({ ...p, since: isoAt(p.since), ...(p.node ? { name: name(p.node) } : {}) })),
     });
   });
 

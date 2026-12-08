@@ -86,6 +86,17 @@ export function InvestigationPanel({ topo, investigations, shown, onShow, onSele
           {inv.agent} · {inv.request.trigger === 'rule' ? 'started by the notification rule' : 'asked by a person'}
         </p>
         <h1>{inv.request.question}</h1>
+        {inv.request.focus && (inv.request.focus.nodes.length > 0 || inv.request.focus.page) && (
+          <p className="inv-focus">
+            Asked about{' '}
+            {inv.request.focus.page && (
+              <span className="chip chip-page" title={inv.request.focus.page.title}>PagerDuty #{inv.request.focus.page.number}: {inv.request.focus.page.title}</span>
+            )}
+            {inv.request.focus.nodes.map((id) => (
+              <button key={id} className="chip chip-node" onClick={() => onSelect(id)}>{nameOf(topo, id)}</button>
+            ))}
+          </p>
+        )}
         {investigations.length > 1 && (
           <div className="inv-pick" role="group" aria-label="Investigations">
             <button className="btn btn-small" disabled={index >= investigations.length - 1} onClick={() => onShow(investigations[index + 1].id)} aria-label="Older">‹</button>

@@ -30,6 +30,12 @@
       "refreshSeconds": 30,
       "dashboards": { "service": { "uid": "your-red-dashboard-uid" }, "kafka": { "uid": "your-kafka-dashboard-uid" } }
     },
+    "pagerduty": {
+      "url": "https://your-org.pagerduty.com",
+      "tokenEnv": "PAGERDUTY_TOKEN",
+      "refreshSeconds": 60,
+      "services": { "Checkout KPIs": "k8s:prod-eu/billing/checkout-svc" }
+    },
     "coralogix": { "url": "", "tokenEnv": "CORALOGIX_API_KEY" },
     "kafkaUi": { "url": "", "tokenEnv": "" },
     "kubernetes": { "context": "" }

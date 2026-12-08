@@ -7,6 +7,12 @@ import { SIGNAL, SYMPTOM, assess, clockText, isAbnormal, type Health, type Signa
 import { lagSource, signalSource } from './sources.ts';
 import { linkTransport, neighbours, nodeById, reach, transportName, type Topology } from './topology.ts';
 
+/**
+ * The demo's answer key for pages that name no service: the node whose trouble each one follows, as a real agent
+ * might work it out from when each started. Anything else it is asked about gets its one investigation.
+ */
+const PAGE_KEY: Record<string, string> = { Q4CNV8BF: 'checkout-svc', Q5SYN4OR: 'orders-edge' };
+
 /** Signals the agent cites with their query: the same queries the map's numbers open in Grafana. */
 const CITED = new Set<SignalKey>(['latency', 'errors', 'inflow', 'cpu', 'lag']);
 
@@ -39,6 +45,18 @@ export function demoInvestigation(topo: Topology, req: InvestigationRequest): Ru
     const query = signalSource(node, key, read ? { link: read, channel: nodeById(topo, read.from) } : null).query;
     return { source: 'grafana', text: `${label} ${format(s.value)}, ${times}× its mean of ${format(s.mean)}`, query };
   };
+
+  // what the person pointed at, and a free question it cannot read: it says so rather than pretend
+  const page = req.focus?.page;
+  const scripted = /^What is going wrong at /.test(req.question) || (!!page && /^(What is behind|Where does) PagerDuty #\d+/.test(req.question));
+  if (!scripted) step('This scripted demo agent cannot read questions, so it runs its one investigation. A real agent answers what was asked.');
+  for (const n of req.focus?.nodes ?? []) if (nameOf.has(n)) step(`Starting with ${nameOf.get(n)}, which you asked about`, nameOf.get(n));
+  const paged = page && !page.node && PAGE_KEY[page.id] && byName.has(PAGE_KEY[page.id]) ? PAGE_KEY[page.id] : null;
+  if (page) {
+    step(page.node
+      ? `Reading PagerDuty #${page.number}: it pages for ${nameOf.get(page.node)}`
+      : `Reading PagerDuty #${page.number}: its labels name no service, so matching when it started against the map`);
+  }
 
   const alerting = topo.nodes.filter((n) => bad(n.id));
   step(`Listing what is alerting at ${at}: ${alerting.length} node${alerting.length === 1 ? '' : 's'}`);
@@ -131,6 +149,20 @@ export function demoInvestigation(topo: Topology, req: InvestigationRequest): Ru
     }
   }
 
+  // a page that named no service, tied to the node whose trouble it follows
+  let pageSentence: string | null = null;
+  if (page && paged && isBad(paged)) {
+    const started = clockText(minuteAt(page.since));
+    const line = out.find((l) => l.type === 'claim' && l.node === id(paged));
+    const evidence: Evidence = { source: 'pagerduty', text: `#${page.number} "${page.title}" raised at ${started}, after ${paged} began alerting at ${clock(h(paged))}`, at: page.since };
+    if (line && line.type === 'claim') line.evidence.push(evidence);
+    else claim(paged, 'effect', 'medium', `PagerDuty #${page.number} follows its trouble.`, [evidence]);
+    event(minuteAt(page.since), `PagerDuty #${page.number}: ${page.title}`, paged);
+    pageSentence = `PagerDuty #${page.number} names no service, but it started at ${started}, after ${paged} began alerting, and most likely follows it.`;
+  } else if (page && !page.node) {
+    pageSentence = `PagerDuty #${page.number} names no service, and nothing on the map lines up with it: it needs a person.`;
+  }
+
   const separate = [etl && 'etl-worker', indexer && 'search-indexer'].filter(Boolean) as string[];
   const sentences = ledger
     ? [
@@ -146,6 +178,6 @@ export function demoInvestigation(topo: Topology, req: InvestigationRequest): Ru
         indexer && 'search-indexer lost pods after its node was drained.',
         'Nothing else is alerting.',
       ];
-  out.push({ type: 'done', summary: sentences.filter(Boolean).join(' ') });
+  out.push({ type: 'done', summary: [pageSentence, ...sentences].filter(Boolean).join(' ') });
   return out;
 }

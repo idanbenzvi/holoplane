@@ -33,6 +33,32 @@ export const InvestigationRequest = z.object({
   alerting: z.array(z.object({ node: NodeId, level: z.enum(['warn', 'crit']), cause: z.string(), since: When.nullable() })),
   /** alerting nodes with nothing alerting upstream: a topology fact, not a conclusion */
   chainTops: z.array(NodeId),
+  /**
+   * What the person pointed at when asking: nodes on the map, or a PagerDuty incident. The service fills the page in
+   * from PagerDuty itself, never from the browser. A page with `node` null is tied to nothing on the map: finding
+   * where it comes from is the question.
+   */
+  focus: z
+    .object({
+      nodes: z.array(NodeId).default([]),
+      page: z
+        .object({
+          id: z.string(),
+          number: z.number(),
+          title: z.string(),
+          service: z.string(),
+          source: z.string(),
+          urgency: z.enum(['high', 'low']),
+          status: z.enum(['triggered', 'acknowledged']),
+          since: When,
+          labels: z.record(z.string(), z.string()),
+          node: NodeId.nullable(),
+          /** how it was tied to its node: a label, or the config file */
+          via: z.string().nullable(),
+        })
+        .optional(),
+    })
+    .optional(),
   topology: z.object({ path: z.string().optional(), url: z.string().optional() }),
   /** where to post lines, with `Authorization: Bearer <token>`. The token lasts as long as the investigation. */
   callback: z.object({ url: z.string(), token: z.string() }).optional(),
@@ -42,7 +68,7 @@ export const InvestigationRequest = z.object({
 export type InvestigationRequest = z.infer<typeof InvestigationRequest>;
 
 export const Evidence = z.object({
-  source: z.enum(['grafana', 'coralogix', 'k8s', 'kafka', 'change', 'trace', 'code', 'topology']),
+  source: z.enum(['grafana', 'coralogix', 'k8s', 'kafka', 'pagerduty', 'change', 'trace', 'code', 'topology']),
   text: z.string().min(1),
   /** the query that shows it, so a person can run it again */
   query: z.string().optional(),
@@ -135,7 +161,7 @@ export const ROLE_LABEL: Record<Role, string> = { cause: 'cause', contributing: 
 /** Which claim speaks for a block holding several. */
 export const ROLE_RANK: Record<Role, number> = { cause: 3, contributing: 2, effect: 1, 'ruled-out': 0 };
 export const SOURCE_LABEL: Record<Evidence['source'], string> = {
-  grafana: 'Grafana', coralogix: 'Coralogix', k8s: 'k8s', kafka: 'Kafka', change: 'Change', trace: 'Trace', code: 'Code', topology: 'Map',
+  grafana: 'Grafana', coralogix: 'Coralogix', k8s: 'k8s', kafka: 'Kafka', pagerduty: 'PagerDuty', change: 'Change', trace: 'Trace', code: 'Code', topology: 'Map',
 };
 
 /** Claims still standing: not rejected by a person. */

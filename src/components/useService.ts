@@ -50,7 +50,9 @@ export function useService() {
   return {
     ...state,
     clock,
-    investigate: (minute: number) => send<Investigation>('POST', '/investigations', { at: isoAt(minute) }),
+    /** start an investigation about a moment; a question, the nodes it is about, or a PagerDuty incident's id */
+    investigate: (minute: number, ask: { question?: string; nodes?: string[]; page?: string } = {}) =>
+      send<Investigation>('POST', '/investigations', { at: isoAt(minute), ...ask }),
     review: (id: string, node: string, review: Review) => send<Investigation>('POST', `/investigations/${id}/reviews`, { node, review }),
     stop: (id: string) => send<Investigation>('POST', `/investigations/${id}/stop`, {}),
     saveSettings: (investigations: Editable) => send<{ settings: Settings }>('PUT', '/settings', { investigations }),

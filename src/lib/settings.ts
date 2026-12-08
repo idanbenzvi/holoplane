@@ -72,6 +72,12 @@ export const SettingsSchema = z
           dashboards: z.partialRecord(z.enum(DASHBOARD_KEYS), z.object({ uid: z.string().min(1).optional(), title: z.string().min(1).optional() })).default({}),
         }).prefault({ tokenEnv: 'GRAFANA_TOKEN' }),
         coralogix: Source.prefault({ tokenEnv: 'CORALOGIX_API_KEY' }),
+        /** open incidents; `url` is PagerDuty's web address, for links (https://your-org.pagerduty.com) */
+        pagerduty: Source.extend({
+          refreshSeconds: z.number().int().min(15).max(600).default(60),
+          /** PagerDuty service name or id to the node it pages for, where the alerts' labels name nothing on the map */
+          services: z.record(z.string(), z.string()).default({}),
+        }).prefault({ tokenEnv: 'PAGERDUTY_TOKEN' }),
         kafkaUi: Source.prefault({}),
         kubernetes: z.object({ context: z.string().default('') }).prefault({}),
       })

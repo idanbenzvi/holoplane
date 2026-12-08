@@ -1,5 +1,6 @@
 import { motion } from 'motion/react';
 import { COLOR, type Level } from '../../lib/health.ts';
+import type { Placed } from '../../lib/pagerduty.ts';
 import CountUp from '../reactbits/CountUp.tsx';
 import ShinyText from '../reactbits/ShinyText.tsx';
 
@@ -26,6 +27,10 @@ interface Props {
   onShot: (p: 'iso' | 'top') => void;
   onSearch: () => void;
   onInvestigate: () => void;
+  /** PagerDuty's open incidents */
+  paging: Placed[];
+  pagesOpen: boolean;
+  onPages: () => void;
   onFindings: () => void;
   onSettings: () => void;
 }
@@ -60,6 +65,12 @@ export function TopBar(p: Props) {
           <b style={{ color: COLOR[p.lagLevel] }}><CountUp to={Math.round(p.maxLag)} duration={0.5} trigger="load" suffix="s" /></b>
           <small>worst lag</small>
         </div>
+        <button className="stat stat-outside" aria-pressed={p.pagesOpen} onClick={p.onPages} title="Who is being paged, from PagerDuty (p)">
+          <b style={{ color: p.paging.some((x) => x.urgency === 'high') ? COLOR.crit : p.paging.length ? COLOR.warn : COLOR.ok }}>
+            <CountUp to={p.paging.length} duration={0.5} trigger="load" />
+          </b>
+          <small>paging{p.paging.some((x) => !x.node) ? `, ${p.paging.filter((x) => !x.node).length} unplaced` : ''}</small>
+        </button>
         {p.outside > 0 && (
           <button className="stat stat-outside" onClick={p.onShowAll} title="Show every incident">
             <b><CountUp to={p.outside} duration={0.4} trigger="load" /></b>

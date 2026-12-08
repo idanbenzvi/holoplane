@@ -410,7 +410,69 @@ a.pod-cell .src-out { position: absolute; top: 0; right: 0; }
 .settings-error { margin: 10px 0; padding: 8px 10px; box-shadow: inset 2px 0 0 var(--stencil); background: rgba(255, 255, 255, 0.04); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 18px; }
 
+/* ---------- paging: PagerDuty's open incidents ---------- */
+.pages { top: 80px; left: 280px; width: 404px; max-height: calc(100% - 102px - var(--timeline-h)); display: flex; z-index: 12; }
+.pages h2 { margin-top: 0; padding-right: 22px; }
+.pages-sub { margin: -2px 0 10px; font-size: 12px; }
+.pages-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.pages-item { padding: 0 0 6px; box-shadow: inset 2px 0 0 var(--tone, var(--edge)), inset 0 0 0 1px var(--seam); background: rgba(255, 255, 255, 0.02); }
+.pages-item-on { background: rgba(255, 255, 255, 0.06); box-shadow: inset 2px 0 0 var(--tone, var(--edge)), inset 0 0 0 1px var(--edge); }
+.pages-pick { display: block; width: 100%; padding: 8px 10px 4px 12px; border: 0; background: none; text-align: left; color: inherit; }
+.pages-pick:hover .page-text b { text-decoration: underline; text-underline-offset: 3px; }
+.pages-where { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0 10px 0 32px; color: var(--stencil-2); font-size: 12px; }
+.pages-where small { display: inline; }
+.pages-where em { font-style: normal; color: var(--stencil-3); }
+.pages-detail { padding: 8px 10px 2px 32px; }
+.pages-labels { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
+.pages-labels code { font: 11px var(--font-mono); color: var(--stencil-2); padding: 1px 5px; box-shadow: inset 0 0 0 1px var(--seam); overflow-wrap: anywhere; }
+.pages-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pages-actions small { flex: 1; min-width: 160px; }
+.page-line { display: flex; align-items: flex-start; gap: 10px; }
+.page-mark { flex: none; width: 10px; height: 10px; margin-top: 3px; background: currentColor; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.page-mark-crit { width: 12px; height: 12px; clip-path: none; background: repeating-linear-gradient(-45deg, currentColor 0 3px, transparent 3px 6px); box-shadow: inset 0 0 0 1px currentColor; }
+.page-text { display: grid; gap: 1px; min-width: 0; }
+.page-text b { font: 600 12.5px/1.35 var(--font-body); color: var(--stencil); }
+.page-text small { font-size: 11.5px; }
+.page-open { flex: none; font: 500 11.5px var(--font-mono); color: var(--stencil-2); }
+.node-pages { display: grid; gap: 8px; }
+.chip-node { border: 0; background: none; color: var(--stencil); cursor: pointer; }
+.chip-node:hover { background: rgba(255, 255, 255, 0.06); }
+.chip-page { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--stencil-2); font-family: var(--font-body); }
+a.btn { text-decoration: none; display: inline-flex; align-items: center; }
+.inv-focus { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 8px; color: var(--stencil-3); font-size: 12px; }
+
+/* ---------- ask: the orb, and the question it opens ---------- */
+.ask-dock { position: absolute; z-index: 14; bottom: calc(var(--timeline-h) + 22px); display: flex; flex-direction: column; align-items: flex-end; gap: 10px; transition: right 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); pointer-events: none; }
+.ask-dock > * { pointer-events: auto; }
+.orb-button { position: relative; width: 78px; height: 78px; padding: 0; border: 0; background: none; border-radius: 50%; }
+.orb-button:focus-visible { outline-offset: 2px; border-radius: 50%; }
+.orb-button .orb-container { position: absolute; inset: 0; }
+/* the core the ring wraps: dim violet, brighter while an agent is working */
+.orb-button::before { content: ''; position: absolute; inset: 16%; border-radius: 50%; background: radial-gradient(circle at 42% 38%, rgba(196, 180, 255, 0.34), rgba(110, 90, 200, 0.14) 45%, rgba(12, 10, 22, 0.9) 75%); transition: opacity 0.3s; opacity: 0.75; }
+.orb-button:hover::before, .orb-busy::before { opacity: 1; }
+.orb-busy::before { animation: orb-core 1.6s ease-in-out infinite; }
+@keyframes orb-core { 50% { transform: scale(0.9); opacity: 0.7; } }
+.orb-label { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 1px 4px 1px 7px; background: var(--armor); box-shadow: inset 0 0 0 1px var(--seam); font: 600 11px/1.4 var(--font-display); font-stretch: 88%; color: var(--stencil); white-space: nowrap; }
+.orb-label kbd { margin: 0 0 0 3px; padding: 0 3px; font-size: 10px; }
+.orb-busy .orb-label { color: var(--claim); box-shadow: inset 0 0 0 1px rgba(180, 156, 255, 0.45); }
+.ask { --cut: 10px; position: relative; width: 440px; max-width: calc(100vw - 340px); padding: 14px 16px 14px; }
+.ask h2 { margin-top: 0; padding-right: 22px; }
+.ask textarea { display: block; width: 100%; box-sizing: border-box; resize: vertical; min-height: 64px; max-height: 220px; padding: 9px 10px; border: 0; background: rgba(255, 255, 255, 0.035); box-shadow: inset 0 0 0 1px var(--edge); color: var(--stencil); font: 14px/1.45 var(--font-body); outline: 0; }
+.ask textarea:focus { box-shadow: inset 0 0 0 1px var(--stencil-3), inset 0 -2px 0 var(--claim); }
+.ask textarea::placeholder { color: var(--stencil-3); }
+.ask-about { display: flex; flex-wrap: wrap; gap: 6px; margin: 9px 0 0; }
+.ask-about .chip { color: var(--stencil-2); }
+.chip-toggle { border: 0; background: none; cursor: pointer; color: var(--stencil-3); text-decoration: line-through; }
+.chip-toggle[aria-pressed='true'] { color: var(--stencil); text-decoration: none; box-shadow: inset 0 0 0 1px var(--stencil-3); }
+.ask-try { display: grid; gap: 2px; margin-top: 10px; }
+.ask-suggestion { padding: 5px 8px; border: 0; background: none; text-align: left; color: var(--stencil-2); font: 12.5px/1.35 var(--font-body); box-shadow: inset 1px 0 0 var(--seam); }
+.ask-suggestion:hover { color: var(--stencil); background: rgba(255, 255, 255, 0.04); box-shadow: inset 2px 0 0 var(--stencil-3); }
+.ask-foot { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.ask-foot small { flex: 1; }
+
 @media (prefers-reduced-motion: reduce) {
   .pulse, .deploy, .live i, .scanbar { animation: none; }
+  .ask-dock { transition: none; }
+  .orb-busy::before { animation: none; }
   .timeline { transition: none; }
 }
